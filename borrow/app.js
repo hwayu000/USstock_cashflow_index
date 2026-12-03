@@ -128,8 +128,10 @@ function render(D,G){
 
   /* 結算日曆 */
   const big=D.params.SETTLE_BIG;
-  $("#stl").innerHTML=D.settle.map(x=>`<tr class="${x.coupon>=big?"nowrow":""}"><td>${md(x.d)}（${wd(x.d)}）<small class="itm">${esc(x.items.filter(i=>!i.includes("短券")).join("、")||"短券")}</small></td><td${x.coupon>=big?' class="dn"':""}>${x.coupon?fmt(x.coupon,0)+" 億":"—"}</td><td>${x.bill?fmt(x.bill,0)+" 億":"—"}</td><td class="it">${esc(x.items.filter(i=>!i.includes("短券")).join("、")||"短券")}</td></tr>`).join("")||`<tr><td colspan="4">已公告範圍內沒有結算</td></tr>`;
-  $("#stlnote").innerHTML=`金額為公告標售量（毛額，未扣到期贖回）。財政部約提前一週公告，因此只列已公告部分。節目另列 12/15（企業季度繳稅日）與 12/31（年末報表）為觀察日，屆時看錢荒分頁的 SOFR − IORB 與常備回購用量。`;
+  const amt=(a,e)=>{const t=(a||0)+(e||0);return !t?"—":e?`約 ${fmt(t,0)} 億<small class="est">估</small>`:`${fmt(t,0)} 億`;};
+  const nm=x=>esc(x.items.filter(i=>!i.includes("短券")).join("、")||"短券");
+  $("#stl").innerHTML=D.settle.map(x=>{const hot=(x.coupon||0)+(x.coupon_est||0)>=big;return `<tr class="${hot?"nowrow":""}"><td>${md(x.d)}（${wd(x.d)}）<small class="itm">${nm(x)}</small></td><td${hot?' class="dn"':""}>${amt(x.coupon,x.coupon_est)}</td><td>${amt(x.bill,x.bill_est)}</td><td class="it">${nm(x)}</td></tr>`;}).join("")||`<tr><td colspan="4">未來 35 天沒有結算</td></tr>`;
+  $("#stlnote").innerHTML=`金額為標售量（毛額，未扣到期贖回）。財政部約提前一週公告金額；尚未公告的依財政部暫定標售時程列出，金額以同類標售上一次的規模估算並標「估」，公告後每日排程自動換成實際值。節目另列 12/15（企業季度繳稅日）與 12/31（年末報表）為觀察日，屆時看錢荒分頁的 SOFR − IORB 與常備回購用量。`;
 
   /* 警示與觀察 */
   $("#alcount").textContent=`= ${D.alerts.filter(a=>a.on).length} / ${D.alerts.length} 觸發`;

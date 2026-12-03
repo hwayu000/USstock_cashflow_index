@@ -52,6 +52,39 @@ def yahoo_adj(sym):
     return out
 
 
+TSY = "https://home.treasury.gov"
+TSY_BASE = {"daily_treasury_yield_curve": "par-yield-curve-rates",
+            "daily_treasury_real_yield_curve": "par-real-yield-curve-rates"}
+_TSY_MAN, _TSY_TXT = None, {}
+
+
+def tsy_csv(kind, year):
+    """財政部 2026-12 改版後，殖利率改放 daily-treasury-rate-archives（2024 起逐年一檔、更早為多年合併檔），
+    檔名由 /api/rates/manifest.json 列出；取涵蓋該年份且跨度最窄的檔，只回傳該年的列。"""
+    global _TSY_MAN
+    if _TSY_MAN is None:
+        _TSY_MAN = [a["path"] for a in json.loads(get(TSY + "/api/rates/manifest.json"))["artifacts"]]
+    pre = "/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/" + TSY_BASE[kind] + "-"
+    best = None
+    for p in _TSY_MAN:
+        if p.startswith(pre) and p.endswith(".csv"):
+            span = p[len(pre):-4].split("-")
+            if all(s.isdigit() for s in span) and int(span[0]) <= year <= int(span[-1]):
+                w = int(span[-1]) - int(span[0])
+                if best is None or w < best[0]:
+                    best = (w, p)
+    if best is None:
+        raise RuntimeError(f"財政部 manifest 沒有 {kind} {year} 的檔案")
+    url = TSY + best[1]
+    if url not in _TSY_TXT:
+        _TSY_TXT[url] = get(url)
+    lines = _TSY_TXT[url].splitlines()
+    rows = [ln for ln in lines[1:] if ln[6:10] == str(year)]
+    if not rows and year < datetime.now(timezone.utc).year:
+        raise RuntimeError(f"財政部 {kind} {year} 沒有資料（{url}）")
+    return "\n".join([lines[0]] + rows) + "\n"
+
+
 def treasury(kind, year):
     """財政部每日殖利率（名目 par yield 或實際殖利率），過去年度快取。"""
     os.makedirs(CACHE, exist_ok=True)
@@ -60,8 +93,7 @@ def treasury(kind, year):
     if year < this_year and os.path.exists(fp):
         txt = open(fp, encoding="utf-8").read()
     else:
-        txt = get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
-                  f"{year}/all?type={kind}&field_tdr_date_value={year}&page&_format=csv")
+        txt = tsy_csv(kind, year)
         if year < this_year:
             open(fp, "w", encoding="utf-8").write(txt)
     out = {}
@@ -81,37 +113,117 @@ def tsy_series(kind, col, y0):
     return s
 
 
+TAS_URL = "https://home.treasury.gov/system/files/221/Tentative-Auction-Schedule.xml"
+SETTLE_DAYS = 35          # 結算日曆往後看幾天（財政部暫定時程涵蓋約半年）
+
+
+def _yes(v):
+    return str(v or "").strip().upper() in ("Y", "YES", "TRUE")
+
+
+def _sec_key(typ, term, reopen, tips, frn):
+    """同類標售的配對鍵。短券不分增發（TreasuryDirect 短券的原始年期欄位不可靠），附息債用原始年期＋是否增發。"""
+    typ = typ.strip().lower()
+    if typ == "bill":
+        return (typ, term.strip().lower(), False, False, False)
+    return (typ, term.strip().lower(), bool(reopen), bool(tips), bool(frn))
+
+
+def _orig_term(term):
+    """增發券在排入當下只有剩餘年期（9-Year 11-Month），進位回原始年期（10-Year）。"""
+    m = re.match(r"(\d+)-Year(?: (\d+)-Month)?$", term.strip())
+    if m and m.group(2):
+        return f"{int(m.group(1)) + 1}-Year"
+    m = re.match(r"(\d+)-Month$", term.strip())
+    if m and int(m.group(1)) >= 6:
+        return "1-Year"
+    return term
+
+
+def _td_key(x):
+    bill = x["securityType"] == "Bill"
+    term = x["securityTerm"] if bill else (x.get("originalSecurityTerm") or _orig_term(x["securityTerm"]))
+    return _sec_key(x["securityType"], term, _yes(x.get("reopening")), _yes(x.get("inflationProtected")), _yes(x.get("floatingRate")))
+
+
+def _sec_name(key):
+    typ, term, reopen, tips, frn = key
+    t = (term.replace("-year", " 年").replace("-month", " 個月").replace("-week", " 週").replace("-day", " 天")).strip()
+    if typ == "bill":
+        return f"{t}短券"
+    name = "抗通膨債" if tips else "浮動利率債" if frn else {"note": "中期公債", "bond": "長期公債"}.get(typ, typ)
+    return f"{t}{name}" + ("（增發）" if reopen else "")
+
+
 def settlements():
-    """已標售未結算＋已公告：依結算日加總（億美元），附息債與短券分開。"""
-    seen, rows = set(), []
-    for ep in ("auctioned?days=21", "upcoming"):
-        for x in json.loads(get(f"https://www.treasurydirect.gov/TA_WS/securities/{ep}&format=json" if "?" in ep else
-                                f"https://www.treasurydirect.gov/TA_WS/securities/{ep}?format=json")):
-            key = (x["cusip"], x["issueDate"][:10])
-            if key in seen or not x.get("offeringAmount"):
-                continue
-            seen.add(key)
-            rows.append(x)
+    """未來結算日（億美元，附息債與短券分開）。三層來源：
+    1. TreasuryDirect 已公告金額 → 實際值
+    2. TreasuryDirect 已排入但未公告金額 → 以同類標售上一次的金額估算（標「估」）
+    3. 財政部暫定標售時程（尚未排入 TreasuryDirect）→ 同樣估算
+    財政部公告金額後，下一次排程自動換成實際值。"""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    by = {}
-    for x in rows:
+    until = (datetime.now(timezone.utc) + timedelta(days=SETTLE_DAYS)).strftime("%Y-%m-%d")
+    hist = json.loads(get("https://www.treasurydirect.gov/TA_WS/securities/auctioned?days=150&format=json"))
+    upc = json.loads(get("https://www.treasurydirect.gov/TA_WS/securities/upcoming?format=json"))
+    # 估算基準：每個配對鍵最近一次已公告金額；找不到時退一步忽略「是否增發」
+    last, last_loose = {}, {}
+    for x in sorted(hist + upc, key=lambda x: x["issueDate"]):
+        if x.get("offeringAmount") and not _yes(x.get("cashManagementBillCMB")):
+            k = _td_key(x)
+            last[k] = float(x["offeringAmount"]) / 1e8
+            last_loose[k[:2] + k[3:]] = last[k]
+
+    seen, items = set(), []          # items: (結算日, 配對鍵, 金額, 狀態 actual/est/none)
+    for x in hist + upc:
         d = x["issueDate"][:10]
-        if d < today:
+        if not (today <= d <= until):
             continue
-        b = by.setdefault(d, {"d": d, "coupon": 0.0, "bill": 0.0, "items": []})
-        amt = float(x["offeringAmount"]) / 1e8
-        kind = "bill" if x["securityType"] == "Bill" else "coupon"
-        b[kind] += amt
-        term = x["securityTerm"].replace("-Year", " 年").replace("-Month", " 個月").replace("-Week", " 週").replace("-Day", " 天")
-        if kind == "bill":
-            name = "短券"
-        elif x.get("inflationProtected") == "Yes":
-            name = "抗通膨債"
-        elif x.get("floatingRate") == "Yes":
-            name = "浮動利率債"
+        k = _td_key(x)
+        cmb = _yes(x.get("cashManagementBillCMB"))
+        sid = (x["cusip"], d) if cmb else (d, k)
+        if sid in seen:
+            continue
+        if x.get("offeringAmount"):
+            items.append((d, k, float(x["offeringAmount"]) / 1e8, "actual", cmb))
         else:
-            name = {"Note": "中期公債", "Bond": "長期公債"}.get(x["securityType"], x["securityType"])
-        b["items"].append(f"{term}{name} {amt:,.0f}")
+            est = None if cmb else last.get(k, last_loose.get(k[:2] + k[3:]))
+            items.append((d, k, est, "est" if est else "none", cmb))
+        seen.add(sid)
+        if not cmb:
+            seen.add((d, k))
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(get(TAS_URL))
+        for e in root.iter("AuctionCalendarDate"):
+            g = lambda t: (e.findtext(t) or "").strip()
+            d = g("SettlementDate")
+            if not g("SecurityType") or not (today <= d <= until):
+                continue
+            k = _sec_key(g("SecurityType"), g("SecurityTermWeekYear"), _yes(g("ReOpeningIndicator")), _yes(g("TIPS")), _yes(g("FloatingRate")))
+            if (d, k) in seen:
+                continue
+            seen.add((d, k))
+            est = last.get(k, last_loose.get(k[:2] + k[3:]))
+            items.append((d, k, est, "est" if est else "none", False))
+    except Exception as e:
+        print("  [err] 財政部暫定標售時程:", e)
+
+    by = {}
+    for d, k, amt, st, cmb in items:
+        b = by.setdefault(d, {"d": d, "coupon": 0.0, "bill": 0.0, "coupon_est": 0.0, "bill_est": 0.0, "items": []})
+        kind = "bill" if k[0] == "bill" else "coupon"
+        name = ("現金管理短券" if cmb else _sec_name(k))
+        if st == "actual":
+            b[kind] += amt
+            b["items"].append(f"{name} {amt:,.0f}")
+        elif st == "est":
+            b[kind + "_est"] += amt
+            b["items"].append(f"{name} 約 {amt:,.0f}")
+        else:
+            b["items"].append(f"{name} 待公告")
+    for b in by.values():
+        for f in ("coupon", "bill", "coupon_est", "bill_est"):
+            b[f] = round(b[f], 1)
     return sorted(by.values(), key=lambda b: b["d"])
 
 

@@ -110,11 +110,43 @@ def _nyrp(kind):  # 逆回購（Reverse Repo）／常備回購 SRF（Repo）每�
     return [[d, round(v, 3)] for d, v in sorted(tot.items())]
 
 
+TSY = "https://home.treasury.gov"
+TSY_BASE = {"daily_treasury_yield_curve": "par-yield-curve-rates",
+            "daily_treasury_real_yield_curve": "par-real-yield-curve-rates"}
+_TSY_MAN, _TSY_TXT = None, {}
+
+
+def tsy_csv(kind, year):
+    """財政部 2026-12 改版後，殖利率改放 daily-treasury-rate-archives（2024 起逐年一檔、更早為多年合併檔），
+    檔名由 /api/rates/manifest.json 列出；取涵蓋該年份且跨度最窄的檔，只回傳該年的列。"""
+    global _TSY_MAN
+    if _TSY_MAN is None:
+        _TSY_MAN = [a["path"] for a in json.loads(get(TSY + "/api/rates/manifest.json"))["artifacts"]]
+    pre = "/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/" + TSY_BASE[kind] + "-"
+    best = None
+    for p in _TSY_MAN:
+        if p.startswith(pre) and p.endswith(".csv"):
+            span = p[len(pre):-4].split("-")
+            if all(s.isdigit() for s in span) and int(span[0]) <= year <= int(span[-1]):
+                w = int(span[-1]) - int(span[0])
+                if best is None or w < best[0]:
+                    best = (w, p)
+    if best is None:
+        raise RuntimeError(f"財政部 manifest 沒有 {kind} {year} 的檔案")
+    url = TSY + best[1]
+    if url not in _TSY_TXT:
+        _TSY_TXT[url] = get(url)
+    lines = _TSY_TXT[url].splitlines()
+    rows = [ln for ln in lines[1:] if ln[6:10] == str(year)]
+    if not rows and year < datetime.now(timezone.utc).year:
+        raise RuntimeError(f"財政部 {kind} {year} 沒有資料（{url}）")
+    return "\n".join([lines[0]] + rows) + "\n"
+
+
 def _tips10():
     out = []
     for y in range(int(START[:4]), datetime.now(timezone.utc).year + 1):
-        txt = get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
-                  f"{y}/all?type=daily_treasury_real_yield_curve&field_tdr_date_value={y}")
+        txt = tsy_csv("daily_treasury_real_yield_curve", y)
         for row in csv.DictReader(io.StringIO(txt)):
             m, d, yy = row["Date"].split("/")
             if row.get("10 YR"):
