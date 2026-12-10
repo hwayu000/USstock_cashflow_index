@@ -174,6 +174,23 @@ tr.nowrow td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
 .lights b{margin-left:auto;font:700 16px var(--sans);font-feature-settings:"tnum" 1;color:var(--ink);white-space:nowrap;text-align:right}
 .srcline{margin:6px 0 0;padding-top:10px;border-top:1px solid var(--line);font:500 13px var(--mono2);color:var(--mute)}
 
+/* 博弈態 */
+.gsl{display:grid;gap:16px;margin-bottom:20px}
+.gsr{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,3fr);gap:24px;padding:22px 24px;align-items:center}
+.gsr.on{border-color:var(--ink);box-shadow:inset 6px 0 0 var(--gc)}
+.gsr h3{margin:0;font-size:22px;font-weight:900;color:var(--gc)}
+.gsr h3 i{font:700 15px var(--mono2);font-style:normal;margin-right:8px}
+.gsr .st{margin:10px 0 0;font:600 16px var(--cjk);color:var(--ink2)}
+.gsr .bt{margin:6px 0 0;font-size:15px;color:var(--mute)}
+.gsc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.gsm{border:1px solid var(--line);border-radius:14px;padding:14px 16px 12px;text-align:center}
+.gsm span{display:block;font:600 14px var(--cjk);color:var(--mute)}
+.gsm b{display:block;font:800 30px/1.2 var(--sans);font-feature-settings:"tnum" 1;margin-top:4px;color:var(--ink)}
+.gsm em{display:block;font:600 14px var(--cjk);font-style:normal;color:var(--mute);margin-top:2px}
+.gsm.ok{border-color:var(--gc)}.gsm.ok b,.gsm.ok em{color:var(--gc)}
+.gsm.na b{color:var(--dim)}
+@media(max-width:900px){.gsr{grid-template-columns:minmax(0,1fr);gap:14px;padding:18px}.gsc{grid-template-columns:minmax(0,1fr)}.gsm{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:0 12px}.gsm b{grid-row:span 2;grid-column:2;text-align:right}}
+
 /* 分布 */
 .distgrid{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,3fr);gap:20px}
 @media(max-width:1100px){.distgrid{grid-template-columns:minmax(0,1fr)}}
@@ -254,7 +271,7 @@ tr.curbin td:first-child{box-shadow:inset 4px 0 0 var(--pc)}
 <header class="bar"><div class="in">
   <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="none" stroke="#0f1114" stroke-width="1.5"/><path d="M3.5 18.5c2 0 2.6-3.2 4-3.2s1.7 2.2 3 2.2 2-10.5 4.8-10.5 3.2 11.5 7.2 11.5" fill="none" stroke="#e30613" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="tabs" aria-label="儀表板切換"><a href="../index.html">黃金錢荒</a><a aria-current="page">共識崩塌</a><a href="../borrow/index.html">借錢成本</a></span></div>
   <span class="live" id="stamp">—</span>
-  <nav><a href="#hist">指數歷史</a><a href="#comp">成分</a><a class="go" href="機制說明.html">機制說明<i>→</i></a></nav>
+  <nav><a href="#hist">指數歷史</a><a href="#comp">成分</a><a href="#gs">博弈態</a><a class="go" href="機制說明.html">機制說明<i>→</i></a></nav>
 </div></header>
 
 <main class="wrap">
@@ -302,6 +319,16 @@ tr.curbin td:first-child{box-shadow:inset 4px 0 0 var(--pc)}
     <div class="card refcard">
       <p class="eyebrow"><span class="k">reference</span><span class="v">= 未納入指數</span></p>
       <ul class="lights" id="refs"></ul>
+    </div>
+  </section>
+
+  <section class="sec" id="gs">
+    <div class="sechead"><div><p class="eyebrow"><span class="k">regime</span><span class="v" id="gsasof">—</span></p><h2>博弈態切換訊號</h2>
+    <p class="sub" id="gssub"></p></div></div>
+    <div class="gsl" id="gsl"></div>
+    <div class="card refcard">
+      <p class="eyebrow"><span class="k">reference</span><span class="v">= 只印證狀態</span></p>
+      <ul class="lights" id="gsref"></ul>
     </div>
   </section>
 

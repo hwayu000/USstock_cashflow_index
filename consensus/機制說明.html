@@ -119,12 +119,47 @@ a{color:inherit}
     </table></div>
   </section>
 
+  <section id="gs">
+    <div class="sh"><span>06</span><h2>博弈態切換訊號</h2></div>
+    <p>依另一集節目〈市場 5 種博弈態〉提出的三組切換條件。門檻照節目原文；節目沒給的回看天數與資料口徑由本頁補定，規則寫定後才回測，沒有依結果調整。每組所有條件在同一天成立才算切換，頁面與推播只記第一天。</p>
+    <div class="tbl"><table>
+      <thead><tr><th>組別</th><th>節目原文</th><th>本頁定義</th></tr></thead>
+      <tbody>
+        <tr><td style="white-space:nowrap">臨界時刻<br>震盪 → 絞殺</td><td>VIX 從 20 升到 30；看跌看漲比 0.7 升破 1.0；訂單毒性 VPIN 升高</td><td>VIX ≥ 30 且前 20 個交易日內曾 ≤ 20；看跌看漲比 ≥ 1.0 且前 20 個交易日內曾 ≤ 0.7。VPIN 需逐筆成交資料，未納入</td></tr>
+        <tr><td style="white-space:nowrap">峰值過後<br>絞殺 → 衰退</td><td>VIX 從 30 以上跌到 25 以下並穩定 2–4 週；期權恐慌溢價從頂峰回落 30–50%；看跌看漲比從 1.2 回到 0.9</td><td>前 60 個交易日內 VIX 曾 ≥ 30，且最近 10 個交易日全 &lt; 25；以 VIX 較該段高點回落 ≥ 30% 代表恐慌溢價回落；前 60 個交易日內看跌看漲比曾 ≥ 1.2 且當日 ≤ 0.9</td></tr>
+        <tr><td style="white-space:nowrap">深水靜默<br>衰退 → 冷卻</td><td>VIX 在 20 以下超過 10 個交易日；ADX 從 30 以上掉到 20 以下；成交量連續 5 日低於正常</td><td>VIX 連續 ≥ 10 個交易日 &lt; 20；S&amp;P 500 的 ADX(14) 前 60 個交易日內曾 &gt; 30 且當日 &lt; 20；最近 5 個交易日成交量各自低於前 50 日均量</td></tr>
+      </tbody>
+    </table></div>
+    <p>回測區間 <span id="gsr"></span>，報酬為 S&amp;P 500 收盤，從觸發首日起算。同一段行情可能連續觸發多次，樣本彼此重疊。</p>
+    <div class="tbl"><table>
+      <thead><tr><th>組別</th><th class="n">觸發次數</th><th class="n">21 日報酬中位</th><th class="n">21 日內跌逾 5%</th><th class="n">63 日報酬中位</th><th class="n">63 日上漲比例</th></tr></thead>
+      <tbody id="gsbt"></tbody>
+    </table></div>
+    <ul id="gsn"></ul>
+    <h3 style="margin-top:28px">這集節目的數字查核</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>節目說法</th><th>查核結果</th><th>判定</th></tr></thead>
+      <tbody>
+        <tr><td>2020/3/16 VIX 收盤 82.69，1990 年有資料以來最高</td><td>Cboe VIX 歷史資料相同，至今仍是收盤最高</td><td class="tagv ok">相符</td></tr>
+        <tr><td>政策不確定指數（EPU）長期水準 100，超過 200 緊張、超過 300 危機</td><td>月指數 1985–2009 年平均標準化為 100，相符；200、300 兩條線是節目自訂說法，官方沒有這種分級</td><td class="tagv warn">水準相符，分級為節目說法</td></tr>
+        <tr><td>2020 年 3 月疫情時 EPU 飆到 503</td><td>月指數 2020 年 3 月為 351，503 是 2020 年 4 月</td><td class="tagv warn">數值相符，月份差一個月</td></tr>
+        <tr><td>2025 年 4 月貿易政策分項衝到 2500，正常值 25 倍、歷史最高</td><td>Caldara 等人的貿易政策不確定指數 2025 年 4 月為 1151，約長期平均 50 的 23 倍，為歷史最高；日指數最高 1933（4/10）。EPU 的貿易分項當月為 7956。三者都不是 2500</td><td class="tagv warn">倍數與創紀錄相符，2500 查無出處</td></tr>
+        <tr><td>（本頁延伸檢查）EPU 高檔能否當下跌預警</td><td>2006 年以來 EPU 30 日均高於 300 的日子，之後 63 日 S&amp;P 500 報酬中位為 +6.0%，高於全期；2026 年以來每天都在 200 以上。只能描述現況，不能用來預測下跌</td><td class="tagv warn">不能當預警</td></tr>
+        <tr><td>GameStop 從 483 美元崩到 112 美元</td><td>2021/1/28 盤中高點 483、低點 112（以 2022 年分割前價格計），當日收盤 193.6</td><td class="tagv ok">相符，為同一天盤中高低點</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">節目另外提到的七項操縱雷達（假掛單、撤單比、班佛定律、整數價位、拉高出貨、穩定幣流入、跨交易所價差）以及新聞情緒、搜尋熱度等指標，需要逐筆或付費資料，本頁沒有納入。</p>
+  </section>
+
   <section>
-    <div class="sh"><span>06</span><h2>資料來源</h2></div>
+    <div class="sh"><span>07</span><h2>資料來源</h2></div>
     <ul>
       <li><b>Cboe 官方：</b><a href="https://www.cboe.com/tradable_products/vix/vix_historical_data/" target="_blank" rel="noopener">VIX 系列、SKEW、COR3M、DSPX、SPX 歷史資料</a>與 SPX 延遲選擇權報價，階段判定的唯一依據。Yahoo 為備援，每日比對最近 5 日。</li>
       <li><b>SqueezeMetrics：</b><a href="https://squeezemetrics.com/monitor/dix" target="_blank" rel="noopener">GEX</a>，2011 年起的每日資料。</li>
       <li><b>Yahoo Finance：</b>K 線與 KOSPI 跌幅，KOSPI 以 Naver 備援。盤中跌破 −8% 的日線代理，對照今年報導的 11 次熔斷全部命中，多計 1 日（7/2）。</li>
+      <li><b>Cboe 看跌看漲比：</b><a href="https://www.cboe.com/us/options/market_statistics/daily/" target="_blank" rel="noopener">每日市場統計</a>的 TOTAL PUT/CALL RATIO，2019/10/7 起；更早為 Cboe 公布的 totalpc.csv（2006/11 起）。</li>
+      <li><b>政策不確定指數：</b><a href="https://www.policyuncertainty.com/us_monthly.html" target="_blank" rel="noopener">policyuncertainty.com</a> 美國每日指數，與 FRED 的 USEPUINDXD 相同；貿易政策指數查核用 <a href="https://www.matteoiacoviello.com/tpu.htm" target="_blank" rel="noopener">Caldara 等人 TPU</a>。</li>
+      <li><b>Yahoo Finance：</b>S&amp;P 500 指數日線的高低點與成交量，用於 ADX 與成交量條件。</li>
       <li><b>查核引用：</b><a href="https://www.etoday.co.kr/news/view/2644976" target="_blank" rel="noopener">이투데이</a>、<a href="https://www.ecb.europa.eu/press/research-publications/resbull/2026/html/ecb.rb260521~4d8b12940b.en.html" target="_blank" rel="noopener">ECB Research Bulletin 143</a>、<a href="https://arxiv.org/abs/2609.09090" target="_blank" rel="noopener">SPINE</a>。</li>
     </ul>
     <p>本頁僅供資訊參考，不構成投資建議。選擇權可能損失全部權利金。</p>

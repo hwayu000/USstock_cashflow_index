@@ -119,6 +119,57 @@ class Rolling:
         return (lo + hi + 1) / 2 / len(self.s) * 100
 
 
+PC_CACHE = os.path.join(DATA_DIR, "pc.json")       # Cboe 每日總看跌看漲比 {日期: 值}；2006-11 起，舊段取自 Cboe totalpc.csv
+EPU_URL = "https://www.policyuncertainty.com/media/All_Daily_Policy_Data.csv"
+
+
+def cboe_pc(cache, max_fetch=40):
+    """補抓快取最後一天之後的 Cboe 每日 TOTAL PUT/CALL RATIO（每天一個 JSON，週末與假日沒有檔案）。"""
+    last = datetime.strptime(max(cache), "%Y-%m-%d").date() if cache else datetime(2019, 10, 4).date()
+    d, n, added = last + timedelta(days=1), 0, 0
+    today = datetime.now(timezone.utc).date()
+    while d <= today and n < max_fetch:
+        if d.weekday() < 5:
+            n += 1
+            try:
+                j = json.loads(get(f"https://cdn.cboe.com/data/us/options/market_statistics/daily/{d.isoformat()}_daily_options", tries=1, deadline=20))
+                r = {x["name"]: x["value"] for x in j.get("ratios", [])}
+                if r.get("TOTAL PUT/CALL RATIO"):
+                    cache[d.isoformat()] = float(r["TOTAL PUT/CALL RATIO"])
+                    added += 1
+            except Exception:
+                pass   # 假日或尚未公布
+        d += timedelta(days=1)
+    return added
+
+
+def yahoo_ohlcv(sym, start="2005-01-01"):
+    """含成交量的日線；美東當日尚未收盤的那根不收（成交量不完整）。"""
+    p1 = int(datetime.strptime(start, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
+    j = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?period1={p1}&period2={int(time.time())}&interval=1d"))["chart"]["result"][0]
+    q, off = j["indicators"]["quote"][0], j["meta"].get("gmtoffset", 0)
+    rows = []
+    for i, t in enumerate(j["timestamp"]):
+        if None in (q["open"][i], q["high"][i], q["low"][i], q["close"][i]):
+            continue
+        rows.append([datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d"), q["open"][i], q["high"][i], q["low"][i], q["close"][i], q["volume"][i]])
+    ny = datetime.now(timezone.utc) + timedelta(seconds=off)
+    if rows and rows[-1][0] == ny.strftime("%Y-%m-%d") and (ny.hour, ny.minute) < (16, 30):
+        rows.pop()
+    return rows
+
+
+def epu_daily():
+    """Baker-Bloom-Davis 每日經濟政策不確定指數（官方 CSV，與 FRED USEPUINDXD 同值）。"""
+    out = {}
+    for r in csv.DictReader(io.StringIO(get(EPU_URL))):
+        try:
+            out[f"{int(r['year']):04d}-{int(r['month']):02d}-{int(r['day']):02d}"] = float(r["daily_policy_index"])
+        except (ValueError, KeyError):
+            pass
+    return out
+
+
 def build_rows(S):
     days = sorted(set(S["VIX"]) & set(S["SPX"]))
     last, age = {}, defaultdict(int)
@@ -459,6 +510,40 @@ def main():
         with open(SNAP, "w", encoding="utf-8") as f:
             json.dump(snaps, f, ensure_ascii=False, separators=(",", ":"))
 
+    # 博弈態三組訊號：Cboe 看跌看漲比（快取增量補抓）＋ S&P 500 含量日線＋ VIX
+    import gamestate
+    gs, gs_stale = None, False
+    pc = load_prior(PC_CACHE) or {}
+    try:
+        added = cboe_pc(pc)
+        if added:
+            with open(PC_CACHE, "w", encoding="utf-8") as f:
+                json.dump(pc, f, separators=(",", ":"))
+    except Exception as e:
+        errs.append(f"Cboe 看跌看漲比: {str(e)[:80]}")
+    spx_v = []
+    try:
+        spx_v = yahoo_ohlcv("^GSPC")
+        gs = gamestate.summarize(gamestate.build(spx_v, S["VIX"], pc))
+    except Exception as e:
+        errs.append(f"博弈態: {str(e)[:100]}")
+        if prior.get("gs"):
+            gs, gs_stale = prior["gs"], True
+    epu_asof = None
+    try:
+        ep = epu_daily()
+        ks = sorted(ep)
+        ma = {ks[i]: sum(ep[k] for k in ks[i - 29:i + 1]) / 30 for i in range(29, len(ks))}
+        yr = [ma[k] for k in ks[-252:] if k in ma]
+        epu_asof = ks[-1]
+        if gs is not None:
+            gs["epu"] = {"d": ks[-1], "v": ep[ks[-1]], "ma30": round(ma[ks[-1]], 1),
+                         "note": f"近 252 天有 {sum(v > 200 for v in yr) / len(yr):.0%} 在 200 以上，只能印證、不能預測"}
+    except Exception as e:
+        errs.append(f"EPU: {str(e)[:80]}")
+        if gs is not None and prior.get("gs", {}).get("epu"):
+            gs["epu"] = prior["gs"]["epu"]
+
     # 來源狀態表
     def asof_of(sers):
         return min(max(S[k]) for k in sers if S.get(k))
@@ -478,6 +563,9 @@ def main():
         src("SPX 選擇權鏈", "定價分布、第二峰", "Cboe 官方（延遲報價）", "https://www.cboe.com/delayed_quotes/spx/quote_table", (opt or {}).get("asof"), "沿用上次資料" if opt_stale else ""),
         src("做市商 Gamma", "GEX", "SqueezeMetrics", "https://squeezemetrics.com/monitor/dix", max(S["GEX"]) if S.get("GEX") else None),
         src("指數 K 線", "SPX、NDX、KOSPI 圖表與韓股跌幅代理", "Yahoo Finance（KOSPI 備援 Naver）", "https://finance.yahoo.com/", ks_last[0] if ks_last else None, "；".join(f"{k} {v}" for k, v in px_src.items() if v != "Yahoo")),
+        src("看跌看漲比", "博弈態第一、二組", "Cboe 官方每日市場統計", "https://www.cboe.com/us/options/market_statistics/daily/", max(pc) if pc else None),
+        src("S&P 500 含量日線", "博弈態第三組 ADX 與成交量", "Yahoo Finance", "https://finance.yahoo.com/quote/%5EGSPC/history/", spx_v[-1][0] if spx_v else None, "沿用上次資料" if gs_stale else ""),
+        src("政策不確定指數", "EPU 參考燈", "Baker、Bloom、Davis（policyuncertainty.com）", "https://www.policyuncertainty.com/us_monthly.html", epu_asof),
     ]
     stale = [s["name"] for s in sources if not s["ok"]]
 
@@ -533,11 +621,17 @@ def main():
         alert("recover", "進入恐慌回落", "VIX ≤ 事件高點 ×0.85", L["st"] == 2, "未在事件中" if not L["peak"] else f"VIX {L['VIX']:.2f}／門檻 {L['peak'] * RECOVER_DROP:.2f}", "good"),
         alert("peak2", "定價分布出現第二峰", "下方局部高點 ≥ 主峰 3%、谷深 ≥ 20%，兩種帶寬都成立", bool(k2s), "、".join(k2s) or "未出現"),
     ]
+    if gs and not gs_stale:
+        for x in gs["groups"]:
+            ok = sum(1 for c in x["conds"] if c["ok"])
+            n = sum(1 for c in x["conds"] if c["name"] != "訂單毒性 VPIN")
+            alerts.append(alert(f"gs{x['k']}", f"博弈態：{x['name']}", f"{x['tr']}，{'、'.join(c['name'] for c in x['conds'] if c['name'] != '訂單毒性 VPIN')} 同時成立",
+                                x["on"], f"{ok}／{n} 項成立", "bad" if x["k"] == 1 else "good"))
 
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "asof": L["d"],
         "phase": phase, "phaseName": PHASES[phase], "st": L["st"], "sig": sig, "sincePeak": since_peak,
-        "alerts": alerts, "opt": opt, "optStale": opt_stale, "events": evs[::-1], "backtest": bt, "cal": cal, "bins": BINS, "decayMed": decay_med,
+        "alerts": alerts, "gs": gs, "gsStale": gs_stale, "opt": opt, "optStale": opt_stale, "events": evs[::-1], "backtest": bt, "cal": cal, "bins": BINS, "decayMed": decay_med,
         "halfMed": stats.median(hs), "quarterMed": stats.median(qs), "evCount": len(evs),
         "kospi": {"y": L["d"][:4], "n": sum(1 for c in cb if c["d"].startswith(L["d"][:4])), "last": cb[-1] if cb else None},
         "sources": sources, "stale": stale, "errs": errs,

@@ -131,6 +131,25 @@ function render(D){
     light(D.kospi.last&&D.kospi.last.d===D.asof?"red":"gray",`KOSPI 今年盤中跌 8% 以上<small>熔斷代理</small>`,`${D.kospi.n} 日`),
   ].join("");
 
+  /* 博弈態切換訊號 */
+  const g=D.gs;
+  if(g){
+    const GC=["","var(--red)","var(--amber)","var(--blue)"],pf=x=>x===null||x===undefined?"—":(x>0?"+":"")+fmt(x*100,1)+"%";
+    $("#gsasof").textContent=`= ${md(g.asof)}`;
+    $("#gssub").textContent=`三組各自要所有條件同一天成立才算切換。回測期 ${g.from.slice(0,4)} 年起，對照全期：21 日報酬中位 ${pf(g.base.h21.med)}、期間最深跌逾 5% 的比例 ${fmt(g.base.h21.dd5*100,0)}%；63 日報酬中位 ${pf(g.base.h63.med)}、上漲比例 ${fmt(g.base.h63.up*100,0)}%。`;
+    $("#gsl").innerHTML=g.groups.map(x=>{const b=x.bt,h=b&&b.h63,s=b&&b.h21;return `<article class="card gsr${x.on?" on":""}" style="--gc:${GC[x.k]}">
+      <div><h3><i>0${x.k}</i>${esc(x.name)}</h3>
+      <p class="st">${esc(x.tr)}　<span class="tag ${x.on?(x.k===1?"bad":"good"):""}">${x.on?"今日成立":"未成立"}</span></p>
+      <p class="bt">${x.last?`最近一次 ${esc(x.last)}；`:""}${g.from.slice(0,4)} 年起觸發 ${x.n} 次${s&&s.n?`。之後 21 日報酬中位 ${pf(s.med)}、跌逾 5% 比例 ${fmt(s.dd5*100,0)}%`:""}${h&&h.n?`；63 日報酬中位 ${pf(h.med)}、上漲比例 ${fmt(h.up*100,0)}%`:""}</p></div>
+      <div class="gsc">${x.conds.map(c=>`<div class="gsm ${c.ok===null?"na":c.ok?"ok":""}"><span>${esc(c.name)}</span><b>${esc(c.v)}</b><em>${esc(c.em)}</em></div>`).join("")}</div>
+    </article>`}).join("");
+    const e=g.epu;
+    $("#gsref").innerHTML=[
+      e?light(e.ma30>=300?"red":e.ma30>=200?"yellow":"gray",`政策不確定指數 EPU 30 日均<small>節目口徑 200 緊張、300 危機；${esc(e.note)}</small>`,`${fmt(e.ma30,0)}（日值 ${fmt(e.v,0)}，${md(e.d)}）`):"",
+      light("gray",`訂單毒性 VPIN<small>需逐筆成交資料，沒有免費日資料，第一組少這一項</small>`,"未納入"),
+    ].join("");
+  }
+
   $("#alcount").textContent=`= ${D.alerts.filter(a=>a.on).length} / ${D.alerts.length} 觸發`;
   $("#alerts").innerHTML=[...D.alerts].sort((a,b)=>b.on-a.on).map(a=>`<div class="al"><div><span class="tag ${a.on?a.kind:""}">${a.on?"觸發中":"未觸發"}</span></div>
     <div class="n">${esc(a.name)}</div><div class="r">${esc(a.rule)}</div><div class="c">${esc(a.now)}</div></div>`).join("");
