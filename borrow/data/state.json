@@ -1,1 +1,1 @@
-{"band": 2, "stale": [], "hi": false, "mid": true, "reprice": true, "settle": true}
+{"band": 3, "stale": [], "hi": true, "mid": true, "reprice": false, "settle": true}
