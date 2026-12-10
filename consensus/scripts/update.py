@@ -17,6 +17,9 @@ STATE = os.path.join(DATA_DIR, "state.json")
 SNAP = os.path.join(DATA_DIR, "snapshots.json")
 UA = {"User-Agent": "Mozilla/5.0 (consensus-flip-radar)"}
 API_UA = {"User-Agent": "dashboard-bot/1.0"}
+# 2026-11 起選擇權延遲報價改由 cdn-api.cboe.com 供應，Cloudflare 要求帶網站來源標頭，否則 403
+CBOE_API_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+               "Referer": "https://www.cboe.com/", "Origin": "https://www.cboe.com", "Accept": "application/json, text/plain, */*"}
 BTN_TEXT = "開共識崩塌雷達"
 
 # ── 判定規則（先寫定再回測，不依結果調整）──
@@ -43,7 +46,7 @@ def get(url, tries=3, deadline=60):
     for i in range(tries):
         try:
             t0 = time.time()
-            with urllib.request.urlopen(urllib.request.Request(url, headers=API_UA if "stlouisfed.org" in url else UA), timeout=30) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=API_UA if "stlouisfed.org" in url else CBOE_API_UA if "cdn-api.cboe.com" in url else UA), timeout=30) as r:
                 buf = []
                 while True:
                     c = r.read(65536)
@@ -350,7 +353,7 @@ def score_eval(rows):
 
 def options():
     """SPX 延遲報價 → 7／14／30 日分布與第二峰。"""
-    J = json.loads(get("https://cdn.cboe.com/api/global/delayed_quotes/options/_SPX.json", deadline=180))
+    J = json.loads(get("https://cdn-api.cboe.com/api/global/delayed_quotes/options/_SPX.json", deadline=180))
     D = J["data"]
     asof = (J.get("timestamp") or "")[:10] or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     now = datetime.strptime(asof, "%Y-%m-%d")
@@ -756,6 +759,9 @@ def notify(out):
     lines += ["", f"VIX <b>{s['vix']:.2f}</b>（5 年第 {s['vixp']:.0f} 百分位）" if s.get("vixp") is not None else f"VIX {s['vix']:.2f}"]
     if nx:
         lines += [f"<b>下一步</b>　{E(nx[0])}", f"<code>{'▰' * round(max(0, min(1, nx[1])) * 20)}{'▱' * (20 - round(max(0, min(1, nx[1])) * 20))}</code> {round(max(0, min(1, nx[1])) * 100)}%"]
+    gr = gs_rows(out)
+    if gr:
+        lines += ["", "<b>博弈態</b>　" + "　".join(f"{d} {E(n)} {k}/{m}" for d, n, k, m, _ in gr)]
     flips = [a for a in out["alerts"] if a["id"] in old and old[a["id"]] != a["on"]]
     if flips:
         changed = True
@@ -808,6 +814,20 @@ def _send_rich(token, chat, rich_html):
         raise RuntimeError(e.read().decode("utf-8", "replace")[:200])
 
 
+def gs_rows(out):
+    """博弈態三組：(燈號, 名稱, 成立數, 可判條件數, 觸發後 21 日報酬中位)；成立 🔴／🟢，部分成立 🟡，全未成立 ⚪。"""
+    g = out.get("gs")
+    if not g or out.get("gsStale"):
+        return []
+    rows = []
+    for x in g["groups"]:
+        cs = [c for c in x["conds"] if c["ok"] is not None]
+        ok = sum(1 for c in cs if c["ok"])
+        dot = ("🔴" if x["k"] == 1 else "🟢") if x["on"] else "🟡" if ok else "⚪"
+        rows.append((dot, x["name"], ok, len(cs), x["bt"]["h21"]["med"]))
+    return rows
+
+
 def rich_digest(out, old, s, ph, cb, cal, nx, flips, on, url):
     """與 notify() 文字版同一份資訊的 Rich Message 版型：成分用表格、歷史對照與觸發條件收進折疊區、連結改按鈕。"""
     E = html.escape
@@ -858,6 +878,13 @@ def rich_digest(out, old, s, ph, cb, cal, nx, flips, on, url):
         h.append(f"<details><summary>歷史對照：「{E(cb['name'])}」區</summary><p>21 日內 SPX 跌超過 10% 的比例 <b>{cb['d10']:.1f}%</b>、"
                  f"超過 5% 為 <b>{cb['d5']:.1f}%</b><br>全期平均 {cal['base']['d10']:.1f}%／{cal['base']['d5']:.1f}%</p>"
                  f"<p><sub>VIX/VIX3M &gt;1 代表前端恐慌高於中期</sub></p></details>")
+    gr = gs_rows(out)
+    if gr:
+        base = out["gs"]["base"]["h21"]["med"]
+        pf = lambda v: "—" if v is None else f"{v * 100:+.1f}%"
+        h.append("<table bordered compact><caption>博弈態</caption><tr><th>組別</th><th align=\"center\">成立</th><th align=\"right\">觸發後 21 日</th></tr>"
+                 + "".join(f"<tr><td>{d} {E(n)}</td><td align=\"center\">{k}/{m}</td><td align=\"right\">{pf(md)}</td></tr>" for d, n, k, m, md in gr)
+                 + f"<tr><td>全期基準</td><td></td><td align=\"right\">{pf(base)}</td></tr></table>")
     if flips:
         h.append("<h4>變化</h4><ul>" + "".join(
             f"<li>{'🔴' if a['on'] else '⚪'} {E(a['name'])}{'觸發' if a['on'] else '解除'}：{E(a['now'])}</li>" for a in flips) + "</ul>")

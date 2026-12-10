@@ -190,7 +190,7 @@ a{color:inherit}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.05;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .wrap,.bar{position:relative;z-index:1}
-.bar{position:sticky}
+.bar{position:sticky;z-index:20}
 /* 紅色網點群（頁面邊緣點綴） */
 .dots{position:absolute;pointer-events:none;z-index:0;background:radial-gradient(circle,var(--acc) 1.5px,transparent 2px) 0 0/13px 13px;opacity:.55}
 .dots.tr{right:-40px;top:70px;width:360px;height:300px;-webkit-mask:radial-gradient(closest-side,#000 10%,transparent);mask:radial-gradient(closest-side,#000 10%,transparent)}
@@ -251,6 +251,8 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 .legend .bar_{display:inline-flex;gap:2px;align-items:flex-end}
 .legend .bar_ i{width:5px;border-radius:1px}
 .tabs{display:inline-flex;background:var(--tagbg);border-radius:999px;padding:3px;gap:2px}.tabs a{font-size:16px;font-weight:800;color:var(--ink2);text-decoration:none;padding:5px 14px;border-radius:999px;white-space:nowrap}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{background:var(--ink);color:#fff}@media(max-width:560px){.tabs a{font-size:15px;padding:5px 11px}}
+.wrap{overflow-x:clip}
+[id]{scroll-margin-top:96px}
 </style>
 </head>
 <body>
