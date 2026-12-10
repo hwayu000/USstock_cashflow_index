@@ -177,3 +177,26 @@ def series(rows, since="2006-11-01"):
              r2(r.get("o")), r2(r.get("h")), r2(r.get("l")), r2(r["vix"]), r2(r["pc"]), r2(r["adx"], 1),
              None if not r["vol"] else round(r["vol"] / 1e6)]
             for r in rows if r["d"] >= since]
+
+
+def asset_bt(rows, ohlc, since="2006-11-01"):
+    """同一組觸發日套到其他資產（納指、黃金）：收盤對齊博弈態交易日，缺值沿用前一日。
+    回傳 {"base": {h21, h63}, "g": {k: {h21, h63}}, "ohlc": 與 series() 對齊的 [開,高,低,收]（無資料為 None）}。"""
+    rows = [r for r in rows if r["d"] >= since]
+    m = {x[0]: x for x in ohlc}
+    closes, aligned, last = [], [], None
+    for r in rows:
+        x = m.get(r["d"])
+        if x:
+            last = x[4]
+            aligned.append([round(x[1], 2), round(x[2], 2), round(x[3], 2), round(x[4], 2)])
+        else:
+            aligned.append(None)
+        closes.append(last)
+    start = next((i for i, c in enumerate(closes) if c is not None), len(closes))
+    out = {"base": {h: _stats(closes, range(start, len(rows)), n) for h, n in (("h21", 21), ("h63", 63))}, "g": {}, "ohlc": aligned}
+    for k in (1, 2, 3):
+        key = f"g{k}"
+        on = [i for i, r in enumerate(rows) if i >= start and r[key] and (i == 0 or not rows[i - 1][key])]
+        out["g"][k] = {"h21": _stats(closes, on, 21), "h63": _stats(closes, on, 63)}
+    return out

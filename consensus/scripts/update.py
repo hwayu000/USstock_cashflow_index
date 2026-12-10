@@ -530,6 +530,18 @@ def main():
         gs_rows_all = gamestate.build(spx_v, S["VIX"], pc)
         gs = gamestate.summarize(gs_rows_all)
         gs_js = {"s": gamestate.series(gs_rows_all)}
+        # 其他資產：同一組觸發日，看納指 100 與黃金期貨之後的走勢（抓不到只略過該資產）
+        gs["assets"] = {}
+        for code, sym in (("nq", "^NDX"), ("gc", "GC=F")):
+            try:
+                ab = gamestate.asset_bt(gs_rows_all, yahoo_ohlcv(sym))
+                gs_js[code] = ab.pop("ohlc")
+                gs["assets"][code] = ab
+            except Exception as e:
+                errs.append(f"博弈態 {sym}: {str(e)[:80]}")
+        # 共識崩塌指數對齊同一組交易日，畫在同一張圖的副圖
+        sc = {r["d"]: r["score"] for r in rows if r.get("score") is not None}
+        gs_js["ci"] = [None if r[0] not in sc else round(sc[r[0]], 1) for r in gs_js["s"]]
     except Exception as e:
         errs.append(f"博弈態: {str(e)[:100]}")
         if prior.get("gs"):
@@ -861,6 +873,12 @@ def gs_signal(out, old):
                   f"21 日報酬中位 <b>{pf(h21['med'])}</b>（{pf(B['h21']['med'])}）",
                   f"21 日內跌逾 5% <b>{pc(h21['dd5'])}</b>（{pc(B['h21']['dd5'])}）",
                   f"63 日上漲比例 <b>{pc(h63['up'])}</b>（{pc(B['h63']['up'])}）"]
+            for code, label in (("nq", "納指 100"), ("gc", "黃金")):
+                a_ = (g.get("assets") or {}).get(code)
+                if a_ and a_["g"].get(k, a_["g"].get(str(k))):
+                    ak = a_["g"].get(k) or a_["g"].get(str(k))
+                    L.append(f"{label}：21 日中位 <b>{pf(ak['h21']['med'])}</b>（{pf(a_['base']['h21']['med'])}）"
+                             f"　跌逾 5% <b>{pc(ak['h21']['dd5'])}</b>（{pc(a_['base']['h21']['dd5'])}）")
         if x.get("last") and kind != "on":
             L.append(f"上次成立 {E(x['last'])}")
         msgs.append("\n".join(L))

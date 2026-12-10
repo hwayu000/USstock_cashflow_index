@@ -270,11 +270,55 @@ td.it{text-align:left!important;font:500 15px var(--cjk)!important;color:var(--i
 @media(max-width:700px){td.it,th:last-child{display:none}.itm{display:block;font:500 14px/1.5 var(--cjk);color:var(--mute);white-space:normal;margin-top:4px}#stl td:first-child{white-space:normal}}
 .refcard .lights li small{display:block;margin:2px 0 0!important}
 [id]{scroll-margin-top:96px}
+.gbar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:6px 12px;align-items:center;margin-top:6px}
+.gbar span{font:700 15px var(--cjk);color:var(--ink2)}
+.gbar i{position:relative;height:14px}
+.gbar i u{position:absolute;top:0;bottom:0;border-radius:3px}
+.gbar i em{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--ink);opacity:.5}
+.gbar b{font:800 16px var(--sans);font-feature-settings:"tnum" 1;text-align:right}
+.gbh{margin:20px 0 4px;font:800 15px var(--cjk);color:var(--ink);display:flex;justify-content:space-between;align-items:baseline}
+.gbh small{font:600 13px var(--mono2);color:var(--mute)}
+.zcmp{margin-top:20px}
+.gbar.cur span{color:var(--ink)}
+.gbar.cur span::after{content:"目前";font:700 11px var(--cjk);color:#fff;background:var(--ink);border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+/* 結算月曆 */
+.calwrap{padding:18px 18px 8px}
+.callg{display:flex;flex-wrap:wrap;gap:6px 18px;font:600 14px var(--cjk);color:var(--mute);margin-bottom:14px}
+.callg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.months{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+@media(max-width:1000px){.months{grid-template-columns:minmax(0,1fr)}}
+.mon h4{margin:0 0 8px;font:900 18px var(--cjk);display:flex;justify-content:space-between;align-items:baseline}
+.mon h4 small{font:600 13px var(--mono2);color:var(--mute)}
+.mg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.mg .wd{font:700 12px var(--cjk);color:var(--dim);text-align:center;padding-bottom:2px}
+.dc{position:relative;height:64px;border-radius:6px;background:var(--well,#f6f7f9);border:1px solid transparent;padding:4px 5px;cursor:default;display:flex;flex-direction:column;justify-content:space-between;font:inherit;text-align:left;color:var(--ink)}
+.dc.x{background:transparent}
+.dc.past{opacity:.35}
+.dc b{font:700 13px var(--sans);font-feature-settings:"tnum" 1;color:var(--mute)}
+.dc.has{cursor:pointer;background:#fff;border-color:var(--edge,rgba(15,17,20,.075));box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.dc.has:hover{border-color:var(--ink2)}
+.dc.today b{color:#fff;background:var(--ink);border-radius:4px;padding:0 4px;align-self:flex-start}
+.dc.hot{box-shadow:inset 0 0 0 2px var(--red),0 1px 2px rgba(16,24,40,.05)}
+.dc.sel{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.dc .st{display:flex;align-items:flex-end;gap:2px;height:34px}
+.dc .st u{display:block;flex:1;border-radius:2px 2px 0 0;min-height:2px}
+.dc .st u.c{background:var(--ink)}.dc .st u.b{background:#9aa3ad}
+.dc .st u.e{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.75) 0 2px,transparent 2px 5px)}
+.dc .ob{position:absolute;right:5px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--amber,#d69600)}
+.cdet{margin-top:16px;padding:14px 16px;border-radius:8px;background:var(--well,#f6f7f9)}
+.cdet h4{margin:0 0 6px;font:900 17px var(--cjk);display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+.cdet h4 span{font:600 14px var(--sans);font-feature-settings:"tnum" 1;color:var(--mute)}
+.cdet h4 span b{color:var(--ink)}
+.cdet ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.cdet li{font:600 14px var(--cjk);background:#fff;border:1px solid var(--edge,rgba(15,17,20,.075));border-radius:999px;padding:3px 10px}
+.cdet li.e{color:var(--mute)}
+.cdet .obs{margin:8px 0 0;font:600 14px var(--cjk);color:#946000}
 </style>
+<link rel="stylesheet" href="../ui.css">
 </head>
 <body>
 <header class="bar"><div class="in">
-  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="none" stroke="#0f1114" stroke-width="1.5"/><path d="M3.5 18.5c2 0 2.6-3.2 4-3.2s1.7 2.2 3 2.2 2-10.5 4.8-10.5 3.2 11.5 7.2 11.5" fill="none" stroke="#e30613" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="tabs" aria-label="儀表板切換"><a href="../index.html">黃金錢荒</a><a href="../consensus/index.html">共識崩塌</a><a aria-current="page">借錢成本</a></span></div>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="none" stroke="#0f1114" stroke-width="1.5"/><path d="M3.5 18.5c2 0 2.6-3.2 4-3.2s1.7 2.2 3 2.2 2-10.5 4.8-10.5 3.2 11.5 7.2 11.5" fill="none" stroke="#e30613" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="tabs" aria-label="儀表板切換"><a href="../overview/index.html">總覽</a><a href="../index.html">黃金錢荒</a><a href="../consensus/index.html">共識崩塌</a><a aria-current="page">借錢成本</a></span></div>
   <span class="live" id="stamp">—</span>
   <nav><a href="#hist">指數歷史</a><a href="#comp">成分</a><a href="#settle">結算日曆</a><a class="go" href="機制說明.html">機制說明<i>→</i></a></nav>
 </div></header>
@@ -289,7 +333,7 @@ td.it{text-align:left!important;font:500 15px var(--cjk)!important;color:var(--i
 
   <section class="sec" id="hist">
     <div class="sechead">
-      <div><p class="eyebrow"><span class="k">range</span><span class="v">= 2010 → 今</span></p><h2>指數歷史</h2></div>
+      <div><h2>指數歷史</h2></div>
     </div>
     <div class="card chartcard">
       <div class="ctool">
@@ -301,43 +345,44 @@ td.it{text-align:left!important;font:500 15px var(--cjk)!important;color:var(--i
     </div>
     <div class="cmp one">
       <div class="card tblcard">
-        <div class="calhead"><p class="eyebrow"><span class="k">calibration</span><span class="v" id="calr">—</span></p><h3>指數落在各區之後 21 日</h3></div>
+        <div class="calhead"><h3>指數落在各區之後 21 日<span class="hmeta" id="calr"></span></h3></div>
         <div class="tblwrap"><table>
           <thead><tr><th>區間</th><th>出現比例</th><th>SPX 回撤超過 5%</th><th>回撤超過 10%</th></tr></thead>
           <tbody id="cal"></tbody></table></div>
         <p class="calnote" id="calnote"></p>
       </div>
     </div>
+    <div class="cmp zcmp">
+      <div class="card ovcard"><h3 id="zovt">各區之後走勢</h3><div class="chips" id="zchips" role="group" aria-label="分區" style="margin-top:12px"></div><div class="svgwrap" id="zov" style="margin-top:12px"></div><div class="lg" id="zovlg"></div></div>
+      <div class="card ovcard"><h3>各區與全期對照<span class="hmeta" id="zbm"></span></h3><div id="zbars"></div></div>
+    </div>
   </section>
 
   <section class="sec" id="comp">
-    <div class="sechead"><div><p class="eyebrow"><span class="k">components</span><span class="v">= 等權平均</span></p><h2>指數成分</h2>
-    <p class="sub">兩項各取 5 年滾動百分位，越高代表低評等借錢越貴。</p></div></div>
+    <div class="sechead"><div><h2>指數成分</h2></div><span class="meta">5 年百分位・等權</span></div>
     <div class="sigs" id="sigs"></div>
   </section>
 
   <section class="sec" id="settle">
-    <div class="sechead"><div><p class="eyebrow"><span class="k">calendar</span><span class="v">= 錢在結算日才離開</span></p><h2>國債結算日曆</h2>
-    <p class="sub">拍賣日不交錢，結算日才從銀行準備金抽走。附息債單日結算 ≥ 1,000 億美元標為集中結算日。</p></div></div>
-    <div class="card tblcard">
-      <div class="tblwrap"><table>
-        <thead><tr><th>結算日</th><th>附息債</th><th>短券</th><th>內容</th></tr></thead>
-        <tbody id="stl"></tbody></table></div>
-      <p class="calnote" id="stlnote"></p>
+    <div class="sechead"><div><h2>國債結算日曆</h2></div><span class="meta" id="stlmeta"></span></div>
+    <div class="card calwrap">
+      <div class="callg" id="stllg"></div>
+      <div class="months" id="stl"></div>
+      <div class="cdet" id="stldet"></div>
     </div>
   </section>
 
   <section class="sec">
-    <div class="sechead"><div><p class="eyebrow"><span class="k">alerts</span><span class="v" id="alcount">—</span></p><h2>警示條件</h2></div></div>
+    <div class="sechead"><div><h2>警示條件</h2></div><span class="meta" id="alcount"></span></div>
     <div class="card alcard" id="alerts"></div>
     <div class="card refcard">
-      <p class="eyebrow"><span class="k">observe</span><span class="v">= 未納入指數</span></p>
+      <h3 class="rh">未納入指數</h3>
       <ul class="lights" id="refs"></ul>
     </div>
   </section>
 
   <section class="sec" id="src">
-    <div class="sechead"><div><p class="eyebrow"><span class="k">source</span><span class="v">= 全部免費</span></p><h2>資料來源</h2></div></div>
+    <div class="sechead"><div><h2>資料來源</h2></div></div>
     <div class="srcs" id="srcs"></div>
   </section>
 
@@ -351,6 +396,7 @@ td.it{text-align:left!important;font:500 15px var(--cjk)!important;color:var(--i
 <script src="../data/data.js"></script>
 <script src="data/data.js"></script>
 <script src="data/history.js"></script>
+<script src="../tip.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

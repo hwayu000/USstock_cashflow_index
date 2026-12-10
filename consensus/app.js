@@ -73,7 +73,7 @@ function render(D){
   /* 指數卡 */
   const cb=bi===null?null:cal.bins[bi]||null,P=v=>Math.max(0,Math.min(100,v));
   const comps=[["翻轉強度",s.A,"VIX／VIX3M"],["市場同步",s.B,"COR3M"],["Gamma 偏低",s.C,"GEX 反向"]];
-  $("#score").innerHTML=`<div class="bignum"><b>${s.score===null?"—":fmt(s.score,0)}</b><span>/ 100</span><em>${bi===null?"":esc(B[bi][2])}</em>
+  $("#score").innerHTML=`<div class="bignum"><b>${s.score===null?"—":fmt(s.score,0)}</b><span>/ 100</span><em>${bi===null?"":esc(B[bi][2])+'<button type="button" class="tipq" id="ztip" aria-label="分區說明">?</button>'}</em>
       <small>前一日 ${fmt(s.scorePrev,0)}（${fmt(s.score-s.scorePrev,1,1)}）${s.scoreN<3?"　· 成分不足，以其餘兩項計算":""}</small></div>
     <div class="scale">
       <div class="track">${B.map((b,k)=>`<span style="width:${Math.min(b[1],100)-b[0]}%;background:${BC[k]}59"></span>`).join("")}</div>
@@ -107,6 +107,8 @@ function render(D){
     +`<tr><td><span class="bn" style="color:var(--mute)">全期平均</span></td><td>100%</td><td>${fmt(cal.base.d5,1)}%</td><td>${fmt(cal.base.d10,1)}%</td></tr>`;
   const all=cal.periods[0].auc;
   $("#calnote").innerHTML="";
+  if(window.TIP&&cal.bins){TIP.bind($("#ztip"),TIP.zone("consensus",cal.bins,cal.base,bi,s.score));
+    document.querySelectorAll("#cal tr").forEach((tr,n)=>{const td=tr.querySelector("td .bn");if(n<cal.bins.length&&td){td.insertAdjacentHTML("beforeend",'<button type="button" class="tipq" aria-label="分區說明">?</button>');TIP.bind(td.lastChild,TIP.zone("consensus",cal.bins,cal.base,n))}})}
 
   /* 成分卡 */
   const cards=[
@@ -262,29 +264,52 @@ function gsView(g,SS){
   $("#gsl").innerHTML=g.groups.map(x=>{
     const cs=x.conds.filter(c=>c.ok!==null),ok=cs.filter(c=>c.ok).length;
     return `<article class="card gsg${x.on?" on":""}" style="--gc:${GCOL[x.k]}">
-      <header><h3>${esc(x.name)}<small>${esc(x.tr)}</small></h3><span class="cnt">${ok}<small>/${cs.length}</small></span></header>
+      <header><h3>${esc(x.name)}<small>${esc(x.tr)}</small><button type="button" class="tipq" data-g="${x.k}" aria-label="${esc(x.name)}說明">?</button></h3><span class="cnt">${ok}<small>/${cs.length}</small></span></header>
       ${x.conds.map(meter).join("")}</article>`}).join("");
   if(!SS||!SS.s){$("#gstv").innerHTML='<p style="color:var(--mute);padding:20px">圖表資料載入失敗</p>';return}
   const S=SS.s,N=S.length,H=63;
   const on={1:[],2:[],3:[]};
   S.forEach((r,i)=>{for(const k of [1,2,3]){const b=1<<(k-1);if((r[2]&b)&&!(i&&(S[i-1][2]&b))) on[k].push(i)}});
-  const path=i=>{const a=[];for(let t=0;t<=H&&i+t<N;t++) a.push(S[i+t][1]/S[i][1]-1);return a};
+  const AS=gsAssets(SS);let asset="spx";
   const med=a=>{const b=a.slice().sort((x,y)=>x-y),n=b.length;return n?(n%2?b[n>>1]:(b[n/2-1]+b[n/2])/2):null};
-  const base=Array.from({length:H+1},(_,t)=>{const v=[];for(let i=0;i+t<N;i+=1) v.push(S[i+t][1]/S[i][1]-1);return med(v)});
-  const P={1:on[1].map(path),2:on[2].map(path),3:on[3].map(path)};
-  const mpath=k=>Array.from({length:H+1},(_,t)=>med(P[k].filter(a=>a.length>t).map(a=>a[t])));
-  const M={1:mpath(1),2:mpath(2),3:mpath(3)};
+  let P,M,base,BT;
+  const calc=()=>{const c=AS[asset].c,st=c.findIndex(v=>v!=null),ons={1:on[1].filter(i=>i>=st),2:on[2].filter(i=>i>=st),3:on[3].filter(i=>i>=st)};
+    const path=i=>{const a=[];for(let t=0;t<=H&&i+t<N;t++) a.push(c[i+t]/c[i]-1);return a};
+    base=Array.from({length:H+1},(_,t)=>{const v=[];for(let i=st;i+t<N;i++) v.push(c[i+t]/c[i]-1);return med(v)});
+    P={1:ons[1].map(path),2:ons[2].map(path),3:ons[3].map(path)};
+    const mpath=k=>Array.from({length:H+1},(_,t)=>med(P[k].filter(a=>a.length>t).map(a=>a[t])));
+    M={1:mpath(1),2:mpath(2),3:mpath(3)};
+    // 與後端 gamestate._stats 同定義：h 日後報酬、期間最低點
+    const stat=(idx,h)=>{const xs=idx.filter(i=>i+h<N).map(i=>[c[i+h]/c[i]-1,Math.min(...c.slice(i+1,i+h+1))/c[i]-1]);
+      if(!xs.length) return {n:0,med:null,up:null,dd5:null};return {n:xs.length,med:med(xs.map(x=>x[0])),up:xs.filter(x=>x[0]>0).length/xs.length,dd5:xs.filter(x=>x[1]<-.05).length/xs.length}};
+    const all=[];for(let i=st;i<N;i++) all.push(i);
+    BT={base:{h21:stat(all,21),h63:stat(all,63)},g:[1,2,3].map(k=>({k,name:GN[k],h21:stat(ons[k],21),h63:stat(ons[k],63)}))};
+  };
+  calc();
   let sel=0;   // 0=全部
   $("#gschips").innerHTML=[[0,"全部"],[1,GN[1]],[2,GN[2]],[3,GN[3]]].map(([k,n])=>`<button data-k="${k}" aria-pressed="${k===sel}">${k?`<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${GCOL[k]};margin-right:7px"></i>`:""}${n}</button>`).join("");
   $("#gslg").innerHTML=`<span><i style="background:rgba(15,17,20,.08)"></i>觸發後 21 個交易日</span>`;
-  const chart=gsChart(S,on,(k)=>sel===0||sel===k,SS.epu);
-  const ov=()=>gsOverlay(P,M,base,sel,on,S);
+  const chart=gsChart(S,on,(k)=>sel===0||sel===k,SS.epu,AS);
+  const ov=()=>gsOverlay(P,M,base,sel,on,S,AS[asset].name);
   ov();window.addEventListener("resize",debounce(ov,200));
   $("#gschips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;sel=+b.dataset.k;
     $("#gschips").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));chart&&chart.refresh();ov()});
-  gsBars(g);
+  $("#gsasset").innerHTML=Object.entries(AS).map(([k,a])=>`<button data-k="${k}" aria-pressed="${k===asset}">${a.short}</button>`).join("");
+  $("#gsasset").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.dataset.k===asset) return;asset=b.dataset.k;
+    $("#gsasset").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));calc();chart&&chart.setAsset(asset);ov();gsBars(BT,AS[asset].name);gsTips()});
+  gsBars(BT,AS[asset].name);
+  const gsTips=()=>{if(window.TIP) document.querySelectorAll("#gsl .tipq").forEach(b=>{const k=+b.dataset.g;TIP.bind(b,TIP.gs(k,BT.g[k-1],BT.base,AS[asset].name))})};
+  gsTips();
 }
-function gsChart(S,on,vis,EPU){
+/* 博弈態資產：觸發條件都看 S&P 500 的 VIX、P/C、ADX；換資產只換價格。缺值沿用前一日收盤。 */
+function gsAssets(SS){
+  const S=SS.s,N=S.length,A={spx:{name:"S&P 500",short:"S&P 500",o:S.map(r=>r[3]==null?[r[1],r[1],r[1],r[1]]:[r[3],r[4],r[5],r[1]]),vol:true}};
+  if(SS.nq) A.nq={name:"納斯達克 100",short:"納指 100",o:SS.nq};
+  if(SS.gc) A.gc={name:"黃金期貨",short:"黃金",o:SS.gc};
+  for(const k in A){let last=null;A[k].c=A[k].o.map(x=>{if(x) last=x[3];return last})}
+  return A;
+}
+function gsChart(S,on,vis,EPU,AS){
   const LW=window.LightweightCharts,el=$("#gstv");if(!LW) return null;
   const dates=S.map(r=>r[0]),N=S.length,mob=el.clientWidth<560;
   // EPU 是日曆日資料，對到交易日（取當日或之前最近一筆）
@@ -329,14 +354,16 @@ function gsChart(S,on,vis,EPU){
   const kb=base(false);kb.layout={...kb.layout,attributionLogo:true};
   const kc=LW.createChart($("#gp-k"),{...kb,rightPriceScale:{mode:1,borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.08,bottom:.2}}});
   const cs=kc.addCandlestickSeries({upColor:"#fff",borderUpColor:C.ink,wickUpColor:C.ink,downColor:C.ink,borderDownColor:C.ink,wickDownColor:C.ink,priceLineColor:"rgba(15,17,20,.5)",priceLineStyle:2,priceFormat:{type:"price",precision:0,minMove:1}});
-  cs.setData(S.map(r=>r[3]==null?{time:r[0],value:r[1]}:{time:r[0],open:r[3],high:r[4],low:r[5],close:r[1]}).map(x=>x.open===undefined?{time:x.time,open:x.value,high:x.value,low:x.value,close:x.value}:x));
+  let asset="spx";
+  const candles=k=>AS[k].o.map((x,i)=>x?{time:dates[i],open:x[0],high:x[1],low:x[2],close:x[3]}:{time:dates[i]});
+  cs.setData(candles(asset));
   const vs=kc.addHistogramSeries({priceScaleId:"v",priceFormat:{type:"volume"},lastValueVisible:false,priceLineVisible:false});
   kc.priceScale("v").applyOptions({scaleMargins:{top:.84,bottom:0},visible:false});
   vs.setData(S.map((r,i)=>r[9]==null?{time:r[0]}:{time:r[0],value:r[9],color:i&&r[1]<S[i-1][1]?"rgba(15,17,20,.22)":"rgba(15,17,20,.11)"}));
   const bands=[new Bands(true)];cs.attachPrimitive(bands[0]);
   const marks=()=>cs.setMarkers(wins.filter(w=>vis(w.k)).sort((a,b)=>a.i-b.i).map(w=>({time:dates[w.i],position:"aboveBar",color:GCOL[w.k],shape:"arrowDown",size:.7})));
   marks();
-  const charts=[kc],sers=[cs],vals=[i=>S[i][1]];
+  const charts=[kc],sers=[cs],vals=[i=>AS[asset].c[i]];
   PANES.forEach((p,n)=>{
     const ch=LW.createChart($("#gp-"+p.id),{...base(n===PANES.length-1),rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.18,bottom:.08}}});
     const se=ch.addLineSeries({color:C.ink,lineWidth:1.4,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:{type:"price",precision:p.dg,minMove:p.dg?Math.pow(10,-p.dg):1}});
@@ -352,8 +379,9 @@ function gsChart(S,on,vis,EPU){
   const key=t=>typeof t==="string"?t:`${t.year}-${String(t.month).padStart(2,"0")}-${String(t.day).padStart(2,"0")}`;
   const f=(v,d)=>v==null?"—":fmt(v,d);
   const show=i=>{const r=S[i];if(!r) return;
-    const w=wins.filter(w=>vis(w.k)&&i>=w.i&&i<=w.j).map(w=>`<span class="ph" style="background:${GCOL[w.k]}">${GN[w.k]} 第 ${i-w.i} 日 ${pf(r[1]/S[w.i][1]-1)}</span>`).join("");
-    $("#gsohlc").innerHTML=`<b>S&amp;P 500</b><span>${md(r[0])}</span>${r[3]!=null?`<span>開 <b>${fmt(r[3],0)}</b></span><span>高 <b>${fmt(r[4],0)}</b></span><span>低 <b>${fmt(r[5],0)}</b></span>`:""}<span>收 <b>${fmt(r[1],2)}</b></span>${w}`;
+    const A=AS[asset],c=A.c,o=A.o[i],dg=c[i]>=1000?0:1;
+    const w=wins.filter(w=>vis(w.k)&&i>=w.i&&i<=w.j&&c[w.i]!=null).map(w=>`<span class="ph" style="background:${GCOL[w.k]}">${GN[w.k]} 第 ${i-w.i} 日 ${pf(c[i]/c[w.i]-1)}</span>`).join("");
+    $("#gsohlc").innerHTML=`<b>${esc(A.name)}</b><span>${md(r[0])}</span>${o?`<span>開 <b>${fmt(o[0],dg)}</b></span><span>高 <b>${fmt(o[1],dg)}</b></span><span>低 <b>${fmt(o[2],dg)}</b></span><span>收 <b>${fmt(o[3],2)}</b></span>`:`<span>收 <b>${fmt(c[i],2)}</b></span>`}${w}`;
     PANES.forEach(p=>{$("#pl-"+p.id).innerHTML=`${p.name}<b>${f(val(p,i),p.dg)}</b>`});
   };
   show(N-1);
@@ -370,9 +398,11 @@ function gsChart(S,on,vis,EPU){
   setRange();
   $("#gsrange").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;rg=+b.dataset.k;
     $("#gsrange").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));setRange()});
-  return {refresh(){bands.forEach(b=>b.req&&b.req());marks()}};
+  return {refresh(){bands.forEach(b=>b.req&&b.req());marks()},
+    setAsset(k){const r=kc.timeScale().getVisibleLogicalRange();asset=k;cs.setData(candles(k));marks();vs.applyOptions({visible:!!AS[k].vol});
+      if(r) kc.timeScale().setVisibleLogicalRange(r);show(N-1)}};
 }
-function gsOverlay(P,M,base,sel,on,S){
+function gsOverlay(P,M,base,sel,on,S,an){
   const el=$("#gsov"),W=Math.max(300,el.clientWidth||520),HH=W<460?260:300,L=46,R=14,T=12,B=HH-34,H=63,lo=-.1,hi=.1;
   const X=t=>L+(W-L-R)*t/H,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
   const pl=a=>a.map((v,t)=>v===null?"":`${X(t).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).join(" ");
@@ -388,17 +418,18 @@ function gsOverlay(P,M,base,sel,on,S){
     const t=Math.max(0,Math.min(H,Math.round((x-L)/(W-L-R)*H)));
     return {x:X(t),y:T+10,html:`觸發後第 ${t} 日<br>${ks.map(k=>`<span style="color:${k===2?"#e0b040":k===1?"#ff8a8f":"#8fb7ff"}">${GN[k]}</span> ${pf(M[k][t])}`).join("<br>")}<br>全期 ${pf(base[t])}`};
   });
-  $("#gsovt").innerHTML=`觸發後走勢 <span class="hmeta">${sel?`${on[sel].length} 次`:"中位數"}</span>`;
+  $("#gsovt").innerHTML=`觸發後走勢 <span class="hmeta">${esc(an)}・${sel?`${P[sel].length} 次`:"中位數"}</span>`;
   $("#gsovlg").innerHTML=`${ks.map(k=>`<span class="lgln"><i style="border-color:${GCOL[k]};border-top-width:3px"></i>${GN[k]}${sel?"中位數":""}</span>`).join("")}${sel?`<span class="lgln"><i style="border-color:${GCOL[sel]};opacity:.35"></i>各次</span>`:""}<span class="lgln"><i style="border-color:${C.mute};border-top-style:dashed"></i>全期</span>`;
 }
-function gsBars(g){
-  const B=g.base,G=g.groups;
+function gsBars(T,an){
+  const B=T.base,G=T.g;
   const rows=[["21 日報酬中位","h21","med",-.04,.06,pf],["21 日內跌逾 5%","h21","dd5",0,.7,pc0],["63 日上漲比例","h63","up",0,1,pc0]];
+  $("#gsbarst").innerHTML=`觸發後與全期對照 <span class="hmeta">${esc(an)}</span>`;
   $("#gsbars").innerHTML=rows.map(([name,h,k,lo,hi,f])=>{
     const P=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100)),z=P(0),bv=B[h][k];
-    return `<div class="gbh">${name}<small>全期 ${f(bv)}</small></div>`+G.map(x=>{const v=x.bt[h][k];
-      const a=Math.min(P(v),z),w=Math.abs(P(v)-z);
-      return `<div class="gbar"><span>${esc(x.name)} <small style="color:var(--dim);font-weight:600">${x.bt[h].n}</small></span><i><u style="left:${a}%;width:${Math.max(w,.6)}%;background:${GCOL[x.k]}"></u><em style="left:${P(bv)}%"></em></i><b style="color:${GCOL[x.k]}">${f(v)}</b></div>`}).join("");
+    return `<div class="gbh">${name}<small>全期 ${f(bv)}</small></div>`+G.map(x=>{const v=x[h][k];
+      const a=v==null?z:Math.min(P(v),z),w=v==null?0:Math.abs(P(v)-z);
+      return `<div class="gbar"><span>${esc(x.name)} <small style="color:var(--dim);font-weight:600">${x[h].n}</small></span><i><u style="left:${a}%;width:${Math.max(w,.6)}%;background:${GCOL[x.k]}"></u><em style="left:${P(bv)}%"></em></i><b style="color:${GCOL[x.k]}">${f(v)}</b></div>`}).join("");
   }).join("");
 }
 try{render(window.RADAR)}catch(e){console.error(e);document.querySelector("#errs").innerHTML='<div class="stale">頁面渲染失敗：'+esc(e.message)+'</div>'}

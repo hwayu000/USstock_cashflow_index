@@ -58,10 +58,10 @@ function render(D){
   document.documentElement.style.setProperty("--pc",pc);
   const ph=$("#phase");ph.className="phase p"+D.phase;
   ph.innerHTML=`${esc(D.regime)}<small>SOFR − IORB <b class="num" style="color:${C.ink}">${fmt(by.spread.value,1,1)} bp</b>　·　紅燈 <b class="num" style="color:${C.ink}">${D.stress}</b> 項</small>`;
-  $("#pstep").textContent=`${D.phase} / 3`;
   $("#orbn").innerHTML=`${D.phase}<small>/3</small>`;
   const S=[["錢荒期","SOFR 高於 IORB"],["補水期","RMP ≥ 200 億／4 週"],["修復期","SOFR ≤ IORB 連續 3 日"]];
-  $("#rail").innerHTML=S.map((s,k)=>`<div class="${k+1<D.phase?"done":k+1===D.phase?"cur":""}"><div class="px"></div><b><i>0${k+1}</i>${s[0]}</b><span>${s[1]}</span></div>`).join("");
+  $("#rail").innerHTML=S.map((s,k)=>`<div class="${k+1<D.phase?"done":k+1===D.phase?"cur":""}"><div class="px"></div><b><i>0${k+1}</i>${s[0]}<button type="button" class="tipq" data-ph="${PHN[k+1]}" aria-label="${s[0]}說明">?</button></b><span>${s[1]}</span></div>`).join("");
+  if(window.TIP&&window.HIST) document.querySelectorAll("#rail .tipq").forEach(b=>TIP.bind(b,TIP.money(b.dataset.ph,HIST.rule,HIST.episodes)));
 
   let nx;
   if(D.phase===1){
@@ -73,7 +73,7 @@ function render(D){
     nx={h:"籌碼洗乾淨",p:"投機淨多 < 未平倉 40%",cur:Math.max(0,70-by.cot.value),goal:30,raw:`投機淨多 ${fmt(by.cot.value,0)}% → 40%`};
   }
   const p=Math.max(0,Math.min(1,nx.cur/nx.goal)),on=Math.round(p*20);
-  $("#next").innerHTML=`<p class="eyebrow"><span class="k">next</span><span class="v">= 下一步</span></p><h3>${nx.h}</h3><p>${nx.p}</p>
+  $("#next").innerHTML=`<h3>${nx.h}</h3><p>${nx.p}</p>
     <div class="cells" role="img" aria-label="進度 ${Math.round(p*100)}%">${Array.from({length:20},(_,k)=>`<i class="${k<on?"on":k===19?"goal":""}"></i>`).join("")}</div>
     <div class="pv">${nx.raw?`<span>${esc(nx.raw)}</span><span class="g"><b class="num">${Math.round(p*100)}</b>%</span>`
       :`<span>目前<b class="num">${fmt(nx.cur,0)}</b></span><span class="g">目標<b class="num">${nx.goal}</b>${nx.unit}</span>`}</div>`;
@@ -132,6 +132,7 @@ function render(D){
     svg.addEventListener("pointerleave",()=>{cur.setAttribute("opacity","0");tl.textContent=def});
   });
 
+  $("#alcount").innerHTML=`<b>${D.alerts.filter(a=>a.on).length}</b> / ${D.alerts.length} 觸發`;
   $("#alerts").innerHTML=[...D.alerts].sort((a,b)=>b.on-a.on).map(a=>`<div class="al">
     <div><span class="tag ${a.on?a.kind:""}">${a.on?"觸發中":"未觸發"}</span></div>
     <div class="n">${esc(a.name)}</div><div class="r">${esc(a.rule)}</div><div class="c">${esc(a.now)}</div></div>`).join("");

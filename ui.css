@@ -23,6 +23,10 @@
 .sechead .meta b{color:var(--ink);font-weight:700}
 .eyebrow{display:none !important}
 
+/* 標題旁的日期與計數 */
+.hmeta{font:600 14px var(--mono2);font-feature-settings:"tnum" 1;color:var(--mute);margin-left:8px;font-weight:600}
+.rh{margin:2px 0 0;font-size:17px;font-weight:900}
+
 /* 控制項：膠囊按鈕與分段控制加細陰影與過場 */
 .seg{box-shadow:var(--sh-ctl);border-color:var(--edge2) !important}
 .seg button{transition:background .18s var(--ease),color .18s var(--ease)}
@@ -48,5 +52,23 @@ b,strong,td,.num{font-feature-settings:"tnum" 1}
 /* 可點的卡片：滑過微浮起 */
 .card.hov{transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
 @media (hover:hover){.card.hov:hover{transform:translateY(-1px);box-shadow:var(--sh-lift)}}
+
+/* 說明浮窗 */
+.tipq{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--edge2);background:#fff;color:var(--mute);font:800 12px var(--sans);cursor:help;padding:0;margin-left:8px;vertical-align:middle;line-height:1;flex:none;transition:border-color .15s var(--ease),color .15s var(--ease)}
+.tipq:hover,.tipq:focus-visible{border-color:var(--ink);color:var(--ink);outline:none}
+.tipbox{position:absolute;z-index:60;background:#fff;color:var(--ink);border:1px solid var(--edge2);border-radius:12px;box-shadow:0 2px 4px rgba(16,24,40,.06),0 18px 40px -12px rgba(16,24,40,.28);padding:14px 16px 12px;font:500 14px/1.6 var(--cjk,"Noto Sans TC",sans-serif);text-align:left;white-space:normal}
+.tipbox h5{margin:0 0 6px;font:900 17px var(--cjk,"Noto Sans TC",sans-serif);display:flex;gap:10px;align-items:baseline}
+.tipbox h5 small{font:600 13px var(--cjk,"Noto Sans TC",sans-serif);color:var(--mute)}
+.tipbox p{margin:0 0 6px}
+.tipbox p.c{color:var(--mute);font-size:13px}
+.tipbox p.w{color:var(--mute);font-size:12px;margin:6px 0 0}
+.tipbox table{width:100%;border-collapse:collapse;margin:6px 0;font-feature-settings:"tnum" 1}
+.tipbox th,.tipbox td{padding:3px 0;border-bottom:1px solid var(--edge);text-align:right;font-weight:700}
+.tipbox th:first-child{text-align:left;font-weight:600;color:var(--ink2,#2a2f36)}
+.tipbox thead th{font-size:12px;color:var(--mute);font-weight:700}
+.tipbox td:last-child{color:var(--mute);font-weight:600;padding-left:10px}
+.tipbox ul{margin:6px 0 0;padding-left:1.1em}
+.tipbox li{margin:2px 0}
+.tipbox .dn{color:var(--red,#e30613)}.tipbox .up{color:var(--green,#00875a)}
 
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}

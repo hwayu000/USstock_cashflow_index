@@ -254,10 +254,11 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 .wrap{overflow-x:clip}
 [id]{scroll-margin-top:96px}
 </style>
+<link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <header class="bar"><div class="in">
-  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 26 26"><defs><clipPath id="lc"><circle cx="13" cy="13" r="12.5"/></clipPath></defs><g clip-path="url(#lc)" fill="#0f1114"><rect x="1.0" y="9" width="1.1" height="8"/><rect x="3.2" y="6" width="1.1" height="15"/><rect x="5.4" y="3" width="1.1" height="22"/><rect x="7.6" y="1" width="1.1" height="24"/><rect x="9.8" y="0" width="1.1" height="27"/><rect x="12.0" y="2" width="1.1" height="24"/><rect x="14.2" y="5" width="1.1" height="16"/><rect x="16.4" y="1" width="1.1" height="25"/><rect x="18.6" y="4" width="1.1" height="20"/><rect x="20.8" y="7" width="1.1" height="12"/><rect x="23.0" y="10" width="1.1" height="7"/><rect x="25.2" y="8" width="1.1" height="12"/></g></svg></span><span class="tabs" aria-label="儀表板切換"><a aria-current="page">黃金錢荒</a><a href="consensus/index.html">共識崩塌</a><a href="borrow/index.html">借錢成本</a></span></div>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 26 26"><defs><clipPath id="lc"><circle cx="13" cy="13" r="12.5"/></clipPath></defs><g clip-path="url(#lc)" fill="#0f1114"><rect x="1.0" y="9" width="1.1" height="8"/><rect x="3.2" y="6" width="1.1" height="15"/><rect x="5.4" y="3" width="1.1" height="22"/><rect x="7.6" y="1" width="1.1" height="24"/><rect x="9.8" y="0" width="1.1" height="27"/><rect x="12.0" y="2" width="1.1" height="24"/><rect x="14.2" y="5" width="1.1" height="16"/><rect x="16.4" y="1" width="1.1" height="25"/><rect x="18.6" y="4" width="1.1" height="20"/><rect x="20.8" y="7" width="1.1" height="12"/><rect x="23.0" y="10" width="1.1" height="7"/><rect x="25.2" y="8" width="1.1" height="12"/></g></svg></span><span class="tabs" aria-label="儀表板切換"><a href="overview/index.html">總覽</a><a aria-current="page">黃金錢荒</a><a href="consensus/index.html">共識崩塌</a><a href="borrow/index.html">借錢成本</a></span></div>
   <span class="live" id="stamp">—</span>
   <nav><a href="#hist">歷次對照</a><a href="#sig">訊號</a><a class="go" href="機制說明.html">機制說明<i>→</i></a></nav>
 </div></header>
@@ -266,7 +267,6 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
   <div class="dots tr" aria-hidden="true"></div>
   <section class="hero">
     <div class="card phasecard">
-            <p class="eyebrow"><span class="k">phase</span><span class="v">= <b id="pstep">—</b></span></p>
       <h1 class="phase" id="phase">—</h1>
       <div class="rail" id="rail"></div>
       <div class="orb" aria-hidden="true"></div><div class="orbcore" aria-hidden="true"><b id="orbn"></b></div>
@@ -276,7 +276,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 
   <section class="sec" id="hist">
     <div class="sechead">
-      <div><p class="eyebrow"><span class="k">range</span><span class="v">= 2018 → 今</span></p><h2>歷次錢荒對照</h2></div>
+      <div><h2>歷次錢荒對照</h2></div>
       <div class="seg" id="symtab" role="group" aria-label="商品"></div>
     </div>
     <div class="card chartcard">
@@ -287,7 +287,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
           <span><i style="background:rgba(11,95,214,.3)"></i>補水</span>
           <span><i style="background:rgba(0,135,90,.3)"></i>修復</span>
           <span><i style="background:repeating-linear-gradient(135deg,rgba(227,6,19,.7) 0 2px,transparent 2px 5px)"></i>本次</span>
-          <span><span class="bar_"><i style="height:14px;background:rgba(227,6,19,.85)"></i><i style="height:9px;background:rgba(214,150,0,.7)"></i></span>下方柱＝SOFR−IORB 利差（紅 &gt;5bp・黃 0–5bp）</span>
+          <span><span class="bar_"><i style="height:14px;background:rgba(227,6,19,.85)"></i><i style="height:9px;background:rgba(214,150,0,.7)"></i></span>SOFR−IORB &gt;5bp／0–5bp</span>
         </div>
       </div>
       <div class="ohlc" id="ohlc"></div>
@@ -298,7 +298,6 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
         <thead><tr><th>事件</th><th>階段</th><th>利差高點</th><th>事件期間</th><th>期間最深</th><th>修復後 60<span class="lg"> 日</span></th></tr></thead>
         <tbody id="eps"></tbody></table></div></div>
       <div class="card ovcard">
-        <p class="eyebrow"><span class="k">align</span><span class="v">= 錢荒起點</span></p>
         <h3 id="ovt">各次走勢疊圖</h3>
         <div id="ov"></div>
         <div class="lg" id="ovlg"></div>
@@ -307,13 +306,13 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
   </section>
 
   <section class="sec" id="sig">
-    <div class="sechead"><div><p class="eyebrow"><span class="k">source</span><span class="v">= 紐約聯儲 · 財政部 · Yahoo</span></p><h2>訊號</h2></div></div>
+    <div class="sechead"><div><h2>訊號</h2></div></div>
     <div class="sigs" id="sigs"></div>
     <div class="err" id="errs"></div>
   </section>
 
   <section class="sec">
-    <div class="sechead"><div><p class="eyebrow"><span class="k">alerts</span><span class="v">= 7</span></p><h2>警示條件</h2></div></div>
+    <div class="sechead"><div><h2>警示條件</h2></div><span class="meta" id="alcount"></span></div>
     <div class="card alcard" id="alerts"></div>
   </section>
 
@@ -328,6 +327,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 <script src="vendor/lightweight-charts.standalone.production.js"></script>
 <script src="data/data.js"></script>
 <script src="data/history.js"></script>
+<script src="tip.js"></script>
 <script src="app.js"></script>
 
 </body>

@@ -114,7 +114,7 @@ def tsy_series(kind, col, y0):
 
 
 TAS_URL = "https://home.treasury.gov/system/files/221/Tentative-Auction-Schedule.xml"
-SETTLE_DAYS = 35          # 結算日曆往後看幾天（財政部暫定時程涵蓋約半年）
+SETTLE_MONTHS = 3         # 結算日曆：本月起 3 個月（財政部暫定時程涵蓋約半年，附息債與短券都有）
 
 
 def _yes(v):
@@ -162,7 +162,9 @@ def settlements():
     3. 財政部暫定標售時程（尚未排入 TreasuryDirect）→ 同樣估算
     財政部公告金額後，下一次排程自動換成實際值。"""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    until = (datetime.now(timezone.utc) + timedelta(days=SETTLE_DAYS)).strftime("%Y-%m-%d")
+    now = datetime.now(timezone.utc)
+    y, m = divmod(now.month - 1 + SETTLE_MONTHS, 12)
+    until = (datetime(now.year + y, m + 1, 1) - timedelta(days=1)).strftime("%Y-%m-%d")   # 第 3 個月月底
     hist = json.loads(get("https://www.treasurydirect.gov/TA_WS/securities/auctioned?days=150&format=json"))
     upc = json.loads(get("https://www.treasurydirect.gov/TA_WS/securities/upcoming?format=json"))
     # 估算基準：每個配對鍵最近一次已公告金額；找不到時退一步忽略「是否增發」
@@ -419,7 +421,7 @@ def main():
 
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "asof": L["d"], "sig": sig, "alerts": alerts,
-        "settle": settle[:12], "diverge": diverge, "ice": {k: v[-130:] for k, v in ice.items()} if ice else None,
+        "settle": settle, "diverge": diverge, "ice": {k: v[-130:] for k, v in ice.items()} if ice else None,
         "cal": {"bins": cal_bins, "base": base, "periods": per, "horizon": HORIZON}, "bins": BINS,
         "params": {"LB": LB, "REPRICE_BP": REPRICE_BP, "SETTLE_BIG": SETTLE_BIG, "CCC_STABLE": CCC_STABLE, "DIVERGE_UP": DIVERGE_UP},
         "sources": sources, "stale": stale, "errs": errs,
@@ -428,8 +430,8 @@ def main():
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(DATA_DIR, "data.js"), "w", encoding="utf-8") as f:
         f.write("window.BORROW=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";")
-    hist = {"score": [[r["d"], round(r["score"], 1)] for r in rows if r["score"] is not None and r["d"] >= "2010-01-01"],
-            "spx": [[r["d"], round(r["spx"], 2)] for r in rows if r["d"] >= "2010-01-01"]}
+    hist = {"score": [[r["d"], round(r["score"], 1)] for r in rows if r["score"] is not None],   # 與回測同起點，前端分區走勢圖才能和校準表一致
+            "spx": [[r["d"], round(r["spx"], 2)] for r in rows if r["score"] is not None]}
     with open(os.path.join(DATA_DIR, "history.js"), "w", encoding="utf-8") as f:
         f.write("window.BORROW_HIST=" + json.dumps(hist, ensure_ascii=False, separators=(",", ":")) + ";")
     print(f"[ok] {L['d']} 借錢成本指數 {L['score']:.1f}｜高收益/公債 {L['Ap']:.0f}　高收益/投資級 {L['Cp']:.0f}｜2 年 {sig['d2']:+.0f}bp 10 年 {sig['d10']:+.0f}bp｜{sig.get('rate')}")
