@@ -55,7 +55,7 @@ def build(spx, vix, pc):
         d = r[0]
         if d not in vix:
             continue
-        rows.append({"d": d, "vix": vix[d], "pc": pc.get(d), "adx": ax[i], "vol": r[5] or None, "spx": r[4]})
+        rows.append({"d": d, "vix": vix[d], "pc": pc.get(d), "adx": ax[i], "vol": r[5] or None, "spx": r[4], "o": r[1], "h": r[2], "l": r[3]})
     for i, r in enumerate(rows):
         V = [x["vix"] for x in rows[max(0, i - LOOK):i]]
         P = [x["pc"] for x in rows[max(0, i - LOOK):i] if x["pc"] is not None]
@@ -63,12 +63,17 @@ def build(spx, vix, pc):
         PE = [x["pc"] for x in rows[max(0, i - EPISODE):i + 1] if x["pc"] is not None]
         AE = [x["adx"] for x in rows[max(0, i - EPISODE):i + 1] if x["adx"] is not None]
         # 第一組
+        r["vix_min20"] = min(V) if V else None
+        r["pc_min20"] = min(P) if P else None
+        r["pc_max60"] = max(PE) if PE else None
+        r["adx_max60"] = max(AE) if AE else None
         r["g1_vix"] = r["vix"] >= 30 and bool(V) and min(V) <= 20
         r["g1_pc"] = r["pc"] is not None and r["pc"] >= 1.0 and bool(P) and min(P) <= 0.7
         # 第二組
         peak = max(VE)
         last = [x["vix"] for x in rows[max(0, i - STABLE + 1):i + 1]]
         r["vix_peak"] = peak
+        r["vix_max10"] = max(last)
         r["vix_drop"] = 1 - r["vix"] / peak if peak else 0
         r["g2_vix"] = peak >= 30 and len(last) == STABLE and max(last) < 25
         r["g2_prem"] = peak >= 30 and r["vix_drop"] >= 0.30
@@ -131,25 +136,44 @@ def summarize(rows, since="2006-11-01"):
     for k in (1, 2, 3):
         key = f"g{k}"
         on = [i for i, r in enumerate(rows) if r[key] and (i == 0 or not rows[i - 1][key])]
+        pre = lambda x: None if x is None else bool(x)
         if k == 1:
             conds = [
-                {"name": "VIX 從 20 升到 30", "v": f1(L["vix"]), "em": "≥ 30 且 20 日內曾 ≤ 20", "ok": L["g1_vix"]},
-                {"name": "看跌看漲比 0.7 → 1.0", "v": f1(L["pc"]), "em": "≥ 1.0 且 20 日內曾 ≤ 0.7", "ok": None if L["pc"] is None else L["g1_pc"]},
-                {"name": "訂單毒性 VPIN", "v": "—", "em": "無免費資料", "ok": None},
+                {"name": "VIX 從 20 升到 30", "v": f1(L["vix"]), "em": "≥ 30 且 20 日內曾 ≤ 20", "ok": L["g1_vix"],
+                 "m": {"v": L["vix"], "th": 30, "lo": 10, "hi": 45, "dir": "ge", "pt": "20 日內曾 ≤ 20", "pre": pre(L["vix_min20"] is not None and L["vix_min20"] <= 20)}},
+                {"name": "看跌看漲比 0.7 → 1.0", "v": f1(L["pc"]), "em": "≥ 1.0 且 20 日內曾 ≤ 0.7", "ok": None if L["pc"] is None else L["g1_pc"],
+                 "m": {"v": L["pc"], "th": 1.0, "lo": 0.5, "hi": 1.4, "dir": "ge", "pt": "20 日內曾 ≤ 0.7", "pre": pre(L["pc_min20"] is not None and L["pc_min20"] <= 0.7)}},
+                {"name": "訂單毒性 VPIN", "v": "—", "em": "無免費資料", "ok": None, "m": None},
             ]
         elif k == 2:
             conds = [
-                {"name": "VIX 30 以上 → 25 以下穩定 2 週", "v": f1(L["vix"]), "em": f"60 日高點 {f1(L['vix_peak'])}；近 10 日須全 < 25", "ok": L["g2_vix"]},
-                {"name": "恐慌溢價自高點回落", "v": f"−{L['vix_drop'] * 100:.0f}%", "em": "VIX 較 60 日高點 ≥ 30%（高點須 ≥ 30）", "ok": L["g2_prem"]},
-                {"name": "看跌看漲比 1.2 → 0.9", "v": f1(L["pc"]), "em": "≤ 0.9 且 60 日內曾 ≥ 1.2", "ok": None if L["pc"] is None else L["g2_pc"]},
+                {"name": "VIX 近 10 日最高", "v": f1(L["vix_max10"]), "em": f"60 日高點 {f1(L['vix_peak'])}；近 10 日須全 < 25", "ok": L["g2_vix"],
+                 "m": {"v": L["vix_max10"], "th": 25, "lo": 10, "hi": 45, "dir": "lt", "pt": "60 日內曾 ≥ 30", "pre": L["vix_peak"] >= 30}},
+                {"name": "恐慌溢價自高點回落", "v": f"−{L['vix_drop'] * 100:.0f}%", "em": "VIX 較 60 日高點 ≥ 30%（高點須 ≥ 30）", "ok": L["g2_prem"],
+                 "m": {"v": round(L["vix_drop"] * 100, 1), "th": 30, "lo": 0, "hi": 70, "dir": "ge", "unit": "%", "pt": "60 日高點 ≥ 30", "pre": L["vix_peak"] >= 30}},
+                {"name": "看跌看漲比 1.2 → 0.9", "v": f1(L["pc"]), "em": "≤ 0.9 且 60 日內曾 ≥ 1.2", "ok": None if L["pc"] is None else L["g2_pc"],
+                 "m": {"v": L["pc"], "th": 0.9, "lo": 0.5, "hi": 1.4, "dir": "le", "pt": "60 日內曾 ≥ 1.2", "pre": pre(L["pc_max60"] is not None and L["pc_max60"] >= 1.2)}},
             ]
         else:
             conds = [
-                {"name": "VIX 在 20 以下", "v": f"{L['vix_quiet_days']} 日", "em": "連續 ≥ 10 個交易日", "ok": L["g3_vix"]},
-                {"name": "趨勢強度 ADX 30 → 20", "v": f1(L["adx"], 1), "em": "< 20 且 60 日內曾 > 30", "ok": L["g3_adx"]},
-                {"name": "成交量低於 50 日均量", "v": "—" if L["vol_low_days"] is None else f"{L['vol_low_days']}／5 日", "em": "連續 5 個交易日", "ok": L["g3_vol"]},
+                {"name": "VIX 在 20 以下", "v": f"{L['vix_quiet_days']} 日", "em": "連續 ≥ 10 個交易日", "ok": L["g3_vix"],
+                 "m": {"v": L["vix_quiet_days"], "th": 10, "lo": 0, "hi": 20, "dir": "ge", "unit": " 日"}},
+                {"name": "趨勢強度 ADX", "v": f1(L["adx"], 1), "em": "< 20 且 60 日內曾 > 30", "ok": L["g3_adx"],
+                 "m": {"v": None if L["adx"] is None else round(L["adx"], 1), "th": 20, "lo": 0, "hi": 50, "dir": "lt", "pt": "60 日內曾 > 30", "pre": pre(L["adx_max60"] is not None and L["adx_max60"] > 30)}},
+                {"name": "成交量低於 50 日均量", "v": "—" if L["vol_low_days"] is None else f"{L['vol_low_days']}／5 日", "em": "連續 5 個交易日", "ok": L["g3_vol"],
+                 "m": {"v": L["vol_low_days"], "th": 5, "lo": 0, "hi": 5, "dir": "ge", "unit": " 日"}},
             ]
         out["groups"].append({"k": k, "name": NAMES[k][0], "tr": NAMES[k][1], "on": bool(L[key]),
                               "last": rows[on[-1]]["d"] if on else None, "n": len(on),
                               "bt": {"h21": _stats(closes, on, 21), "h63": _stats(closes, on, 63)}, "conds": conds})
     return out
+
+
+def series(rows, since="2006-11-01"):
+    """前端圖表用：逐日 [日期, 收, 三組成立位元（1=臨界、2=峰值過後、4=深水靜默）, 開, 高, 低, VIX, P/C, ADX, 成交量(百萬)]。
+    前三欄順序不變（舊版前端只讀前三欄）。"""
+    r2 = lambda v, d=2: None if v is None else round(v, d)
+    return [[r["d"], round(r["spx"], 2), (1 if r["g1"] else 0) | (2 if r["g2"] else 0) | (4 if r["g3"] else 0),
+             r2(r.get("o")), r2(r.get("h")), r2(r.get("l")), r2(r["vix"]), r2(r["pc"]), r2(r["adx"], 1),
+             None if not r["vol"] else round(r["vol"] / 1e6)]
+            for r in rows if r["d"] >= since]

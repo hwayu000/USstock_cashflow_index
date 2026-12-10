@@ -73,8 +73,7 @@ function render(D){
   /* 指數卡 */
   const cb=bi===null?null:cal.bins[bi]||null,P=v=>Math.max(0,Math.min(100,v));
   const comps=[["翻轉強度",s.A,"VIX／VIX3M"],["市場同步",s.B,"COR3M"],["Gamma 偏低",s.C,"GEX 反向"]];
-  $("#score").innerHTML=`<p class="eyebrow"><span class="k">index</span><span class="v">= 共識崩塌指數</span></p>
-    <div class="bignum"><b>${s.score===null?"—":fmt(s.score,0)}</b><span>/ 100</span><em>${bi===null?"":esc(B[bi][2])}</em>
+  $("#score").innerHTML=`<div class="bignum"><b>${s.score===null?"—":fmt(s.score,0)}</b><span>/ 100</span><em>${bi===null?"":esc(B[bi][2])}</em>
       <small>前一日 ${fmt(s.scorePrev,0)}（${fmt(s.score-s.scorePrev,1,1)}）${s.scoreN<3?"　· 成分不足，以其餘兩項計算":""}</small></div>
     <div class="scale">
       <div class="track">${B.map((b,k)=>`<span style="width:${Math.min(b[1],100)-b[0]}%;background:${BC[k]}59"></span>`).join("")}</div>
@@ -82,7 +81,7 @@ function render(D){
       <div class="ticks">${[[0,"0"],[40,"40"],[60,"60"],[75,"75"]].map(x=>`<span style="left:${x[0]}%">${x[1]}</span>`).join("")}</div>
     </div>
     <ul class="comps">${comps.map(c=>`<li><span>${c[0]}<small style="display:block;font:500 13px var(--mono2);color:var(--mute)">${c[2]}</small></span><i><u style="width:${c[1]===null?0:P(c[1])}%"></u></i><b>${c[1]===null?"—":fmt(c[1],0)}</b></li>`).join("")}</ul>
-    ${cb?`<p class="hint">歷史上指數在「${esc(cb.name)}」區時，之後 21 日 SPX 回撤超過 10% 的比例為 <b>${fmt(cb.d10,1)}%</b>，超過 5% 為 <b>${fmt(cb.d5,1)}%</b>（全期平均 ${fmt(cal.base.d10,1)}%／${fmt(cal.base.d5,1)}%）。</p>`:""}`;
+`;
 
   /* 階段卡 */
   const phc=PH[D.phase].c;
@@ -96,19 +95,18 @@ function render(D){
   }
   const p=Math.max(0,Math.min(1,nx.p)),on=Math.round(p*20);
   $("#next").style.setProperty("--phc",phc);
-  $("#next").innerHTML=`<p class="eyebrow"><span class="k">phase</span><span class="v">= ${D.phase} / 3</span></p>
-    <div class="ph2">${esc(PH[D.phase].n)}</div>
+  $("#next").innerHTML=`<div class="ph2">${esc(PH[D.phase].n)}</div>
     <div class="minirail">${[1,2,3].map(k=>`<span class="${k===D.phase?"cur":""}">${PH[k].n}</span>`).join("")}</div>
-    <p class="rule">下一步　${esc(nx.r)}</p><p class="todo"><b>節目做法：</b>${esc(nx.todo)}</p>
+    <p class="rule">下一步　${esc(nx.r)}</p>
     <div class="cells" role="img" aria-label="進度 ${Math.round(p*100)}%">${Array.from({length:20},(_,k)=>`<i class="${k<on?"on":k===19?"goal":""}"></i>`).join("")}</div>
     <div class="pv"><span>${nx.l}</span><span>${nx.rr}</span></div>`;
 
   /* 校準表 */
-  $("#calr").textContent=`= ${md(cal.from)} → ${md(cal.to)}${cal.stale?"（沿用上次）":""}`;
+  $("#calr").textContent=`${md(cal.from)} → ${md(cal.to)}${cal.stale?"（沿用上次）":""}`;
   $("#cal").innerHTML=cal.bins.map((b,k)=>`<tr class="${k===bi?"curbin":""}"><td><span class="bn"><i style="background:${BC[k]}"></i>${esc(b.name)}　<small style="font:600 14px var(--sans);color:var(--mute)">${b.lo}–${Math.min(b.hi,100)}</small></span></td><td>${fmt(b.share,1)}%</td><td>${fmt(b.d5,1)}%</td><td>${fmt(b.d10,1)}%</td></tr>`).join("")
     +`<tr><td><span class="bn" style="color:var(--mute)">全期平均</span></td><td>100%</td><td>${fmt(cal.base.d5,1)}%</td><td>${fmt(cal.base.d10,1)}%</td></tr>`;
   const all=cal.periods[0].auc;
-  $("#calnote").innerHTML=`區分「21 日內回撤超過 10%」的能力（AUC，0.5 為隨機）：指數 <b>${fmt(all.score[1],2)}</b>，只看 VIX <b>${fmt(all.VIXp[1],2)}</b>。成分與限制見<a href="機制說明.html#idx">機制說明</a>。`;
+  $("#calnote").innerHTML="";
 
   /* 成分卡 */
   const cards=[
@@ -120,37 +118,19 @@ function render(D){
     <div class="main"><span>5 年百分位</span><b style="color:${b===null?C.mute:BC[b]}">${c[2]===null?"—":fmt(c[2],0)}</b></div>
     <p class="hint" style="margin-top:8px">${c[4]}</p>
     ${spark("s"+c[0],c[3],[[75,"75",C.red]],b===null?C.mute:BC[b],0,"近 130 日百分位")}
-    <p class="hint" style="font-size:15px;color:var(--mute)">${esc(c[5])}</p>
-    <p class="srcline">來源：${esc(c[6])}</p></article>`}).join("");
+</article>`}).join("");
   bindSparks();
   const ex=(D.opt&&D.opt.exps)||[],e30=ex.find(e=>e.tgt===30),k2=ex.filter(e=>e.k2);
   $("#refs").innerHTML=[
-    light(s.skewp>=90?"yellow":"gray",`SKEW 尾部保險<small>與大跌反向，已被定價</small>`,`${fmt(s.skew,1)}（第 ${fmt(s.skewp,0)} 百分位）`),
-    light("gray",`${e30?e30.dte:30} 日跌破 −10% 的定價機率<small>SPX 選擇權反推</small>`,pctv(e30&&e30.p10)),
-    light(k2.length?"red":"gray",`定價分布第二峰<small>尚無歷史可驗證</small>`,k2.length?k2.map(e=>fmt(e.k2,0)).join("、"):"未出現"),
-    light(D.kospi.last&&D.kospi.last.d===D.asof?"red":"gray",`KOSPI 今年盤中跌 8% 以上<small>熔斷代理</small>`,`${D.kospi.n} 日`),
+    light(s.skewp>=90?"yellow":"gray",`SKEW 尾部保險`,`${fmt(s.skew,1)}（第 ${fmt(s.skewp,0)} 百分位）`),
+    light("gray",`${e30?e30.dte:30} 日跌破 −10% 的定價機率`,pctv(e30&&e30.p10)),
+    light(k2.length?"red":"gray",`定價分布第二峰`,k2.length?k2.map(e=>fmt(e.k2,0)).join("、"):"未出現"),
+    light(D.kospi.last&&D.kospi.last.d===D.asof?"red":"gray",`KOSPI 今年盤中跌 8% 以上`,`${D.kospi.n} 日`),
   ].join("");
 
-  /* 博弈態切換訊號 */
-  const g=D.gs;
-  if(g){
-    const GC=["","var(--red)","var(--amber)","var(--blue)"],pf=x=>x===null||x===undefined?"—":(x>0?"+":"")+fmt(x*100,1)+"%";
-    $("#gsasof").textContent=`= ${md(g.asof)}`;
-    $("#gssub").textContent=`三組各自要所有條件同一天成立才算切換。回測期 ${g.from.slice(0,4)} 年起，對照全期：21 日報酬中位 ${pf(g.base.h21.med)}、期間最深跌逾 5% 的比例 ${fmt(g.base.h21.dd5*100,0)}%；63 日報酬中位 ${pf(g.base.h63.med)}、上漲比例 ${fmt(g.base.h63.up*100,0)}%。`;
-    $("#gsl").innerHTML=g.groups.map(x=>{const b=x.bt,h=b&&b.h63,s=b&&b.h21;return `<article class="card gsr${x.on?" on":""}" style="--gc:${GC[x.k]}">
-      <div><h3><i>0${x.k}</i>${esc(x.name)}</h3>
-      <p class="st">${esc(x.tr)}　<span class="tag ${x.on?(x.k===1?"bad":"good"):""}">${x.on?"今日成立":"未成立"}</span></p>
-      <p class="bt">${x.last?`最近一次 ${esc(x.last)}；`:""}${g.from.slice(0,4)} 年起觸發 ${x.n} 次${s&&s.n?`。之後 21 日報酬中位 ${pf(s.med)}、跌逾 5% 比例 ${fmt(s.dd5*100,0)}%`:""}${h&&h.n?`；63 日報酬中位 ${pf(h.med)}、上漲比例 ${fmt(h.up*100,0)}%`:""}</p></div>
-      <div class="gsc">${x.conds.map(c=>`<div class="gsm ${c.ok===null?"na":c.ok?"ok":""}"><span>${esc(c.name)}</span><b>${esc(c.v)}</b><em>${esc(c.em)}</em></div>`).join("")}</div>
-    </article>`}).join("");
-    const e=g.epu;
-    $("#gsref").innerHTML=[
-      e?light(e.ma30>=300?"red":e.ma30>=200?"yellow":"gray",`政策不確定指數 EPU 30 日均<small>節目口徑 200 緊張、300 危機；${esc(e.note)}</small>`,`${fmt(e.ma30,0)}（日值 ${fmt(e.v,0)}，${md(e.d)}）`):"",
-      light("gray",`訂單毒性 VPIN<small>需逐筆成交資料，沒有免費日資料，第一組少這一項</small>`,"未納入"),
-    ].join("");
-  }
+  if(D.gs) gsView(D.gs,window.GSS);
 
-  $("#alcount").textContent=`= ${D.alerts.filter(a=>a.on).length} / ${D.alerts.length} 觸發`;
+  $("#alcount").innerHTML=`<b>${D.alerts.filter(a=>a.on).length}</b> / ${D.alerts.length} 觸發`;
   $("#alerts").innerHTML=[...D.alerts].sort((a,b)=>b.on-a.on).map(a=>`<div class="al"><div><span class="tag ${a.on?a.kind:""}">${a.on?"觸發中":"未觸發"}</span></div>
     <div class="n">${esc(a.name)}</div><div class="r">${esc(a.rule)}</div><div class="c">${esc(a.now)}</div></div>`).join("");
   $("#srcs").innerHTML=D.sources.map(x=>`<div><b>${esc(x.name)}</b><span class="u">${esc(x.use)}</span>
@@ -264,5 +244,162 @@ function chart(D){
   setSym();
 }
 
+/* ═════ 博弈態：條件刻度、K 線上的觸發區間、觸發後走勢、對照全期、EPU ═════ */
+const GCOL={1:C.red,2:"#946000",3:C.blue},GN={1:"臨界時刻",2:"峰值過後",3:"深水靜默"};
+const pf=x=>x===null||x===undefined?"—":fmt(x*100,1,1)+"%",pc0=x=>x===null||x===undefined?"—":fmt(x*100,0)+"%";
+function gsView(g,SS){
+  $("#gsasof").textContent=md(g.asof);
+  const meter=c=>{
+    const m=c.m;
+    if(!m||m.v===null||m.v===undefined) return `<div class="mt na"><span>${esc(c.name)}</span><b>—</b><div class="tk"><i></i></div></div>`;
+    const P=v=>Math.max(0,Math.min(100,(v-m.lo)/(m.hi-m.lo)*100)),th=P(m.th);
+    const zone=m.dir==="ge"?`left:${th}%;right:0`:`left:0;width:${th}%`;
+    const dg=m.hi<=2?2:Number.isInteger(m.v)?0:1,u=m.unit||"";
+    return `<div class="mt${c.ok?" ok":""}"><span>${esc(c.name)}</span><b>${fmt(m.v,dg)}${u}</b>
+      <div class="tk"><i></i><u style="${zone}"></u><em style="left:${th}%" data-t="${fmt(m.th,m.hi<=2?1:0)}${u.trim()}"></em><s style="left:${P(m.v)}%"></s></div>
+      ${m.pt?`<div class="pre ${m.pre?"y":"n"}">${esc(m.pt)}</div>`:""}</div>`;
+  };
+  $("#gsl").innerHTML=g.groups.map(x=>{
+    const cs=x.conds.filter(c=>c.ok!==null),ok=cs.filter(c=>c.ok).length;
+    return `<article class="card gsg${x.on?" on":""}" style="--gc:${GCOL[x.k]}">
+      <header><h3>${esc(x.name)}<small>${esc(x.tr)}</small></h3><span class="cnt">${ok}<small>/${cs.length}</small></span></header>
+      ${x.conds.map(meter).join("")}</article>`}).join("");
+  if(!SS||!SS.s){$("#gstv").innerHTML='<p style="color:var(--mute);padding:20px">圖表資料載入失敗</p>';return}
+  const S=SS.s,N=S.length,H=63;
+  const on={1:[],2:[],3:[]};
+  S.forEach((r,i)=>{for(const k of [1,2,3]){const b=1<<(k-1);if((r[2]&b)&&!(i&&(S[i-1][2]&b))) on[k].push(i)}});
+  const path=i=>{const a=[];for(let t=0;t<=H&&i+t<N;t++) a.push(S[i+t][1]/S[i][1]-1);return a};
+  const med=a=>{const b=a.slice().sort((x,y)=>x-y),n=b.length;return n?(n%2?b[n>>1]:(b[n/2-1]+b[n/2])/2):null};
+  const base=Array.from({length:H+1},(_,t)=>{const v=[];for(let i=0;i+t<N;i+=1) v.push(S[i+t][1]/S[i][1]-1);return med(v)});
+  const P={1:on[1].map(path),2:on[2].map(path),3:on[3].map(path)};
+  const mpath=k=>Array.from({length:H+1},(_,t)=>med(P[k].filter(a=>a.length>t).map(a=>a[t])));
+  const M={1:mpath(1),2:mpath(2),3:mpath(3)};
+  let sel=0;   // 0=全部
+  $("#gschips").innerHTML=[[0,"全部"],[1,GN[1]],[2,GN[2]],[3,GN[3]]].map(([k,n])=>`<button data-k="${k}" aria-pressed="${k===sel}">${k?`<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${GCOL[k]};margin-right:7px"></i>`:""}${n}</button>`).join("");
+  $("#gslg").innerHTML=`<span><i style="background:rgba(15,17,20,.08)"></i>觸發後 21 個交易日</span>`;
+  const chart=gsChart(S,on,(k)=>sel===0||sel===k,SS.epu);
+  const ov=()=>gsOverlay(P,M,base,sel,on,S);
+  ov();window.addEventListener("resize",debounce(ov,200));
+  $("#gschips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;sel=+b.dataset.k;
+    $("#gschips").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));chart&&chart.refresh();ov()});
+  gsBars(g);
+}
+function gsChart(S,on,vis,EPU){
+  const LW=window.LightweightCharts,el=$("#gstv");if(!LW) return null;
+  const dates=S.map(r=>r[0]),N=S.length,mob=el.clientWidth<560;
+  // EPU 是日曆日資料，對到交易日（取當日或之前最近一筆）
+  const epu=new Array(N).fill(null);
+  if(EPU&&EPU.length){let j=0;for(let i=0;i<N;i++){while(j+1<EPU.length&&EPU[j+1][0]<=dates[i]) j++;if(EPU[j][0]<=dates[i]) epu[i]=EPU[j][1]}}
+  const val=(p,i)=>p.col===undefined?epu[i]:S[i][p.col];
+  const PANES=[
+    {id:"vix",name:"VIX",col:6,dg:2,lines:[20,25,30]},
+    {id:"pc",name:"看跌看漲比",col:7,dg:2,lines:[.7,.9,1,1.2]},
+    {id:"adx",name:"ADX",col:8,dg:1,lines:[20,30]},
+    {id:"epu",name:"政策不確定 EPU",dg:0,lines:[200,300]},
+  ];
+  el.innerHTML=`<div class="gp k" id="gp-k"></div>`+PANES.map(p=>`<div class="gp" id="gp-${p.id}"><div class="pl" id="pl-${p.id}"></div></div>`).join("");
+  const base=last=>({autoSize:true,
+    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:12,attributionLogo:false},
+    grid:{vertLines:{color:"rgba(15,17,20,.04)"},horzLines:{color:"rgba(15,17,20,.045)"}},
+    rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72},
+    timeScale:{visible:last,borderColor:"rgba(15,17,20,.2)",rightOffset:4,minBarSpacing:.05},
+    crosshair:{mode:0,vertLine:{color:"rgba(15,17,20,.45)",style:2,labelBackgroundColor:"#0f1114",labelVisible:last},horzLine:{color:"rgba(15,17,20,.3)",style:2,labelBackgroundColor:"#0f1114"}},
+    handleScale:{axisPressedMouseMove:{time:true,price:false}},localization:{locale:"zh-TW",dateFormat:"yyyy/MM/dd"}});
+  const wins=[];[1,2,3].forEach(k=>on[k].forEach(i=>{const j=Math.min(i+21,N-1);wins.push({k,i,j})}));
+  const spans=[];[1,2,3].forEach(k=>{let cur=null;wins.filter(w=>w.k===k).forEach(w=>{if(cur&&w.i<=cur.j) cur.j=Math.max(cur.j,w.j);else{cur&&spans.push(cur);cur={k,i:w.i,j:w.j}}});cur&&spans.push(cur)});
+  spans.forEach(x=>{x.from=dates[x.i];x.to=dates[x.j]});
+  class Bands{
+    constructor(strip){this.strip=strip}
+    attached(p){this.chart=p.chart;this.req=p.requestUpdate}
+    detached(){}updateAllViews(){}
+    paneViews(){const self=this;return[{zOrder:()=>"bottom",renderer:()=>({draw:t=>self.draw(t),drawBackground:()=>{}})}]}
+    draw(target){
+      const ts=this.chart.timeScale();
+      target.useBitmapCoordinateSpace(({context:ctx,bitmapSize:bs,horizontalPixelRatio:hr,verticalPixelRatio:vr})=>{
+        spans.filter(w=>vis(w.k)).forEach(w=>{
+          const x0=ts.timeToCoordinate(w.from),x1=ts.timeToCoordinate(w.to);if(x0===null||x1===null) return;
+          const a=Math.round(x0*hr),wd=Math.max(2*hr,Math.round(x1*hr)-a),col=GCOL[w.k];
+          ctx.fillStyle=col+"1c";ctx.fillRect(a,0,wd,bs.height);
+          if(this.strip){ctx.fillStyle=col+"99";ctx.fillRect(a,bs.height-4*vr,wd,4*vr)}
+        });
+      });
+    }
+  }
+  // K 線窗格
+  const kb=base(false);kb.layout={...kb.layout,attributionLogo:true};
+  const kc=LW.createChart($("#gp-k"),{...kb,rightPriceScale:{mode:1,borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.08,bottom:.2}}});
+  const cs=kc.addCandlestickSeries({upColor:"#fff",borderUpColor:C.ink,wickUpColor:C.ink,downColor:C.ink,borderDownColor:C.ink,wickDownColor:C.ink,priceLineColor:"rgba(15,17,20,.5)",priceLineStyle:2,priceFormat:{type:"price",precision:0,minMove:1}});
+  cs.setData(S.map(r=>r[3]==null?{time:r[0],value:r[1]}:{time:r[0],open:r[3],high:r[4],low:r[5],close:r[1]}).map(x=>x.open===undefined?{time:x.time,open:x.value,high:x.value,low:x.value,close:x.value}:x));
+  const vs=kc.addHistogramSeries({priceScaleId:"v",priceFormat:{type:"volume"},lastValueVisible:false,priceLineVisible:false});
+  kc.priceScale("v").applyOptions({scaleMargins:{top:.84,bottom:0},visible:false});
+  vs.setData(S.map((r,i)=>r[9]==null?{time:r[0]}:{time:r[0],value:r[9],color:i&&r[1]<S[i-1][1]?"rgba(15,17,20,.22)":"rgba(15,17,20,.11)"}));
+  const bands=[new Bands(true)];cs.attachPrimitive(bands[0]);
+  const marks=()=>cs.setMarkers(wins.filter(w=>vis(w.k)).sort((a,b)=>a.i-b.i).map(w=>({time:dates[w.i],position:"aboveBar",color:GCOL[w.k],shape:"arrowDown",size:.7})));
+  marks();
+  const charts=[kc],sers=[cs],vals=[i=>S[i][1]];
+  PANES.forEach((p,n)=>{
+    const ch=LW.createChart($("#gp-"+p.id),{...base(n===PANES.length-1),rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.18,bottom:.08}}});
+    const se=ch.addLineSeries({color:C.ink,lineWidth:1.4,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:{type:"price",precision:p.dg,minMove:p.dg?Math.pow(10,-p.dg):1}});
+    se.setData(S.map((r,i)=>{const v=val(p,i);return v==null?{time:r[0]}:{time:r[0],value:v}}));
+    p.lines.forEach(v=>se.createPriceLine({price:v,color:"rgba(15,17,20,.38)",lineWidth:1,lineStyle:2,axisLabelVisible:true,title:""}));
+    const b=new Bands(false);se.attachPrimitive(b);bands.push(b);
+    charts.push(ch);sers.push(se);vals.push(i=>val(p,i));p.ch=ch;
+  });
+  // 時間軸與十字線同步
+  let lock=false;
+  charts.forEach(c=>c.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(lock||!r) return;lock=true;charts.forEach(o=>o!==c&&o.timeScale().setVisibleLogicalRange(r));lock=false}));
+  const idx=new Map(dates.map((d,i)=>[d,i]));
+  const key=t=>typeof t==="string"?t:`${t.year}-${String(t.month).padStart(2,"0")}-${String(t.day).padStart(2,"0")}`;
+  const f=(v,d)=>v==null?"—":fmt(v,d);
+  const show=i=>{const r=S[i];if(!r) return;
+    const w=wins.filter(w=>vis(w.k)&&i>=w.i&&i<=w.j).map(w=>`<span class="ph" style="background:${GCOL[w.k]}">${GN[w.k]} 第 ${i-w.i} 日 ${pf(r[1]/S[w.i][1]-1)}</span>`).join("");
+    $("#gsohlc").innerHTML=`<b>S&amp;P 500</b><span>${md(r[0])}</span>${r[3]!=null?`<span>開 <b>${fmt(r[3],0)}</b></span><span>高 <b>${fmt(r[4],0)}</b></span><span>低 <b>${fmt(r[5],0)}</b></span>`:""}<span>收 <b>${fmt(r[1],2)}</b></span>${w}`;
+    PANES.forEach(p=>{$("#pl-"+p.id).innerHTML=`${p.name}<b>${f(val(p,i),p.dg)}</b>`});
+  };
+  show(N-1);
+  let syncing=false;
+  charts.forEach((c,ci)=>c.subscribeCrosshairMove(p=>{
+    if(syncing) return;syncing=true;
+    if(!p||!p.time){charts.forEach(o=>o!==c&&o.clearCrosshairPosition());show(N-1)}
+    else{const i=idx.get(key(p.time));if(i!==undefined){show(i);charts.forEach((o,oi)=>{if(o===c) return;const v=vals[oi](i);v==null?o.clearCrosshairPosition():o.setCrosshairPosition(v,p.time,sers[oi])})}}
+    syncing=false}));
+  const RG=[["近 1 年",365],["近 5 年",1826],["全部",0]];let rg=mob?0:1;
+  $("#gsrange").innerHTML=RG.map((r,k)=>`<button data-k="${k}" aria-pressed="${k===rg}">${r[0]}</button>`).join("");
+  const setRange=()=>{const n=RG[rg][1];if(!n){kc.timeScale().fitContent();return}
+    const end=dates[N-1],t=new Date(end+"T00:00:00Z");t.setUTCDate(t.getUTCDate()-n);kc.timeScale().setVisibleRange({from:t.toISOString().slice(0,10),to:end})};
+  setRange();
+  $("#gsrange").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;rg=+b.dataset.k;
+    $("#gsrange").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));setRange()});
+  return {refresh(){bands.forEach(b=>b.req&&b.req());marks()}};
+}
+function gsOverlay(P,M,base,sel,on,S){
+  const el=$("#gsov"),W=Math.max(300,el.clientWidth||520),HH=W<460?260:300,L=46,R=14,T=12,B=HH-34,H=63,lo=-.1,hi=.1;
+  const X=t=>L+(W-L-R)*t/H,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
+  const pl=a=>a.map((v,t)=>v===null?"":`${X(t).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).join(" ");
+  const ks=sel?[sel]:[1,2,3];
+  const grid=[-.1,-.05,0,.05,.1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="13" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${v*100}%</text>`).join("");
+  const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="13" text-anchor="middle" fill="${C.mute}">${t}</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
+  const thin=sel?P[sel].map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${GCOL[sel]}" stroke-opacity=".22" stroke-width="1.2"/>`).join(""):"";
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="觸發後走勢">${grid}${xa}${thin}
+    <polyline points="${pl(base)}" fill="none" stroke="${C.mute}" stroke-width="2" stroke-dasharray="5 5"/>
+    ${ks.map(k=>`<polyline points="${pl(M[k])}" fill="none" stroke="${GCOL[k]}" stroke-width="${sel?3:2.5}"/>`).join("")}
+    <line class="cur" x1="0" x2="0" y1="${T}" y2="${B}" stroke="${C.ink}" opacity="0"/></svg>`;
+  attachHover(el,el.querySelector("svg"),x=>{
+    const t=Math.max(0,Math.min(H,Math.round((x-L)/(W-L-R)*H)));
+    return {x:X(t),y:T+10,html:`觸發後第 ${t} 日<br>${ks.map(k=>`<span style="color:${k===2?"#e0b040":k===1?"#ff8a8f":"#8fb7ff"}">${GN[k]}</span> ${pf(M[k][t])}`).join("<br>")}<br>全期 ${pf(base[t])}`};
+  });
+  $("#gsovt").innerHTML=`觸發後走勢 <span class="hmeta">${sel?`${on[sel].length} 次`:"中位數"}</span>`;
+  $("#gsovlg").innerHTML=`${ks.map(k=>`<span class="lgln"><i style="border-color:${GCOL[k]};border-top-width:3px"></i>${GN[k]}${sel?"中位數":""}</span>`).join("")}${sel?`<span class="lgln"><i style="border-color:${GCOL[sel]};opacity:.35"></i>各次</span>`:""}<span class="lgln"><i style="border-color:${C.mute};border-top-style:dashed"></i>全期</span>`;
+}
+function gsBars(g){
+  const B=g.base,G=g.groups;
+  const rows=[["21 日報酬中位","h21","med",-.04,.06,pf],["21 日內跌逾 5%","h21","dd5",0,.7,pc0],["63 日上漲比例","h63","up",0,1,pc0]];
+  $("#gsbars").innerHTML=rows.map(([name,h,k,lo,hi,f])=>{
+    const P=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100)),z=P(0),bv=B[h][k];
+    return `<div class="gbh">${name}<small>全期 ${f(bv)}</small></div>`+G.map(x=>{const v=x.bt[h][k];
+      const a=Math.min(P(v),z),w=Math.abs(P(v)-z);
+      return `<div class="gbar"><span>${esc(x.name)} <small style="color:var(--dim);font-weight:600">${x.bt[h].n}</small></span><i><u style="left:${a}%;width:${Math.max(w,.6)}%;background:${GCOL[x.k]}"></u><em style="left:${P(bv)}%"></em></i><b style="color:${GCOL[x.k]}">${f(v)}</b></div>`}).join("");
+  }).join("");
+}
 try{render(window.RADAR)}catch(e){console.error(e);document.querySelector("#errs").innerHTML='<div class="stale">頁面渲染失敗：'+esc(e.message)+'</div>'}
 })();

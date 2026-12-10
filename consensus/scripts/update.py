@@ -515,7 +515,7 @@ def main():
 
     # 博弈態三組訊號：Cboe 看跌看漲比（快取增量補抓）＋ S&P 500 含量日線＋ VIX
     import gamestate
-    gs, gs_stale = None, False
+    gs, gs_stale, gs_js = None, False, None
     pc = load_prior(PC_CACHE) or {}
     try:
         added = cboe_pc(pc)
@@ -527,7 +527,9 @@ def main():
     spx_v = []
     try:
         spx_v = yahoo_ohlcv("^GSPC")
-        gs = gamestate.summarize(gamestate.build(spx_v, S["VIX"], pc))
+        gs_rows_all = gamestate.build(spx_v, S["VIX"], pc)
+        gs = gamestate.summarize(gs_rows_all)
+        gs_js = {"s": gamestate.series(gs_rows_all)}
     except Exception as e:
         errs.append(f"博弈態: {str(e)[:100]}")
         if prior.get("gs"):
@@ -539,6 +541,8 @@ def main():
         ma = {ks[i]: sum(ep[k] for k in ks[i - 29:i + 1]) / 30 for i in range(29, len(ks))}
         yr = [ma[k] for k in ks[-252:] if k in ma]
         epu_asof = ks[-1]
+        if gs_js is not None:
+            gs_js["epu"] = [[k, round(ma[k], 1)] for k in ks if k in ma and k >= "2006-11-01"]
         if gs is not None:
             gs["epu"] = {"d": ks[-1], "v": ep[ks[-1]], "ma30": round(ma[ks[-1]], 1),
                          "note": f"近 252 天有 {sum(v > 200 for v in yr) / len(yr):.0%} 在 200 以上，只能印證、不能預測"}
@@ -546,6 +550,10 @@ def main():
         errs.append(f"EPU: {str(e)[:80]}")
         if gs is not None and prior.get("gs", {}).get("epu"):
             gs["epu"] = prior["gs"]["epu"]
+
+    if gs_js is not None:   # 圖表用逐日序列另存，避免 data.json 膨脹；抓取失敗時保留上次檔案
+        with open(os.path.join(DATA_DIR, "gs.js"), "w", encoding="utf-8") as f:
+            f.write("window.GSS=" + json.dumps(gs_js, ensure_ascii=False, separators=(",", ":")) + ";")
 
     # 來源狀態表
     def asof_of(sers):
@@ -697,8 +705,12 @@ def notify(out):
     """DAILY=1：每天推日報。未設：只在階段、警示或資料停更變化時推。沒設 token 時只印出，不送出。"""
     old = load_prior(STATE) or {}
     new = {"phase": out["phase"], "band": out["sig"]["band"], "stale": out["stale"], **{a["id"]: a["on"] for a in out["alerts"]}}
+    gr = gs_rows(out)
+    if gr:
+        new["gsok"] = {str(x["k"]): r[2] for x, r in zip(out["gs"]["groups"], gr)}
     with open(STATE, "w", encoding="utf-8") as f:
         json.dump(new, f, ensure_ascii=False)
+    gs_signal(out, old)
 
     # 從較低區間第一次升進「高」區：另推一則醒目警報（不受 DAILY 影響）
     if old.get("band") is not None and out["sig"]["band"] is not None and old["band"] < 3 and out["sig"]["band"] == 3:
@@ -812,6 +824,61 @@ def _send_rich(token, chat, rich_html):
             return r.status
     except urllib.error.HTTPError as e:
         raise RuntimeError(e.read().decode("utf-8", "replace")[:200])
+
+
+def gs_signal(out, old):
+    """博弈態獨立訊號（不受 DAILY 影響，與日報分開推）：
+    成立／解除 → 依 state.json 前次 gs{k}；接近 → 可判條件只差 1 項，且前次差 2 項以上（state 無紀錄時不推，避免首跑誤報）。"""
+    g = out.get("gs")
+    if not g or out.get("gsStale"):
+        return
+    E, B = html.escape, g["base"]
+    prev_ok = old.get("gsok") or {}
+    pf = lambda v: "—" if v is None else f"{v * 100:+.1f}%"
+    pc = lambda v: "—" if v is None else f"{v * 100:.0f}%"
+    msgs = []
+    for x in g["groups"]:
+        k, key = x["k"], f"gs{x['k']}"
+        cs = [c for c in x["conds"] if c["ok"] is not None]
+        ok, n = sum(1 for c in cs if c["ok"]), len(cs)
+        if key in old and old[key] != x["on"]:
+            kind = "on" if x["on"] else "off"
+        elif not x["on"] and n and ok == n - 1 and str(k) in prev_ok and prev_ok[str(k)] < n - 1:
+            kind = "near"
+        else:
+            continue
+        head = {"on": ("🚨" if k == 1 else "🟢") + f" <b>博弈態訊號成立｜{E(x['name'])}</b>",
+                "off": f"⚪ <b>博弈態訊號解除｜{E(x['name'])}</b>",
+                "near": f"🟡 <b>博弈態接近成立｜{E(x['name'])}</b>　{ok}/{n}"}[kind]
+        L = [head, f"{E(x['tr'])}　{E(md_date(g['asof']))}", ""]
+        for c in x["conds"]:
+            if c["ok"] is None:
+                continue
+            L.append(f"{'✅' if c['ok'] else '⬜'} {E(c['name'])} <b>{E(str(c['v']))}</b>　{E(c['em'])}")
+        h21, h63 = x["bt"]["h21"], x["bt"]["h63"]
+        if h21["n"]:
+            L += ["", f"<b>2006 年起 {h21['n']} 次觸發後</b>（全期基準）",
+                  f"21 日報酬中位 <b>{pf(h21['med'])}</b>（{pf(B['h21']['med'])}）",
+                  f"21 日內跌逾 5% <b>{pc(h21['dd5'])}</b>（{pc(B['h21']['dd5'])}）",
+                  f"63 日上漲比例 <b>{pc(h63['up'])}</b>（{pc(B['h63']['up'])}）"]
+        if x.get("last") and kind != "on":
+            L.append(f"上次成立 {E(x['last'])}")
+        msgs.append("\n".join(L))
+    if not msgs:
+        return
+    tok, chat = _token(), os.environ.get("TG_CHAT_ID")
+    for m in msgs:
+        if not (tok and chat):
+            print("[tg] 預定博弈態訊號：\n" + m)
+            continue
+        try:
+            print("[tg] 已推博弈態訊號", _send(tok, chat, m))
+        except Exception as e:
+            print("[tg] 博弈態訊號失敗：", str(e)[:160])
+
+
+def md_date(d):
+    return f"{int(d[5:7])}/{int(d[8:10])}"
 
 
 def gs_rows(out):

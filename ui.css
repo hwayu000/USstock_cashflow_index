@@ -1,0 +1,52 @@
+/* 材質層：三個分頁共用。只調質感（陰影、邊緣、層次、互動），不改既有配色與版型。 */
+:root{
+  --edge:rgba(15,17,20,.075);
+  --edge2:rgba(15,17,20,.14);
+  --well:#f6f7f9;
+  --sh-card:0 1px 1px rgba(16,24,40,.03),0 2px 6px -2px rgba(16,24,40,.06),0 22px 44px -28px rgba(16,24,40,.24);
+  --sh-lift:0 1px 1px rgba(16,24,40,.04),0 4px 10px -4px rgba(16,24,40,.08),0 28px 52px -28px rgba(16,24,40,.30);
+  --sh-ctl:0 1px 1px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+
+/* 卡片：細緣＋分層陰影＋極淡由上而下的面光 */
+.card{
+  border:1px solid var(--edge) !important;
+  background:linear-gradient(180deg,#fff 0,#fff 55%,#fcfcfd 100%);
+  box-shadow:var(--sh-card);
+}
+.card.nextcard{box-shadow:var(--sh-card)}
+
+/* 區塊標題：標題與右側資訊同一列，取代原本的灰底小標 */
+.sechead{border-top:1px solid var(--edge2) !important;align-items:flex-end}
+.sechead .meta{font:600 14px var(--mono2);font-feature-settings:"tnum" 1;color:var(--mute);white-space:nowrap;padding-bottom:6px}
+.sechead .meta b{color:var(--ink);font-weight:700}
+.eyebrow{display:none !important}
+
+/* 控制項：膠囊按鈕與分段控制加細陰影與過場 */
+.seg{box-shadow:var(--sh-ctl);border-color:var(--edge2) !important}
+.seg button{transition:background .18s var(--ease),color .18s var(--ease)}
+.chips button{background:#fff;box-shadow:var(--sh-ctl);border-color:var(--edge2) !important;transition:border-color .15s var(--ease),background .15s var(--ease),color .15s var(--ease)}
+.chips button[aria-pressed=true]{border-color:var(--ink) !important;background:var(--ink)}
+.bar nav a{box-shadow:var(--sh-ctl);border-color:var(--edge2) !important;transition:border-color .15s var(--ease)}
+.bar nav a:hover{border-color:var(--ink) !important}
+.bar nav a.go{border-color:var(--ink) !important}
+.bar{border-bottom:1px solid var(--edge2) !important;box-shadow:0 1px 0 rgba(255,255,255,.6),0 8px 24px -20px rgba(16,24,40,.25)}
+
+/* 表格：表頭細線、列高一致、滑過有底色 */
+.tblcard th{border-bottom:1px solid var(--edge2) !important;letter-spacing:.01em}
+.tblcard td{border-bottom-color:var(--edge) !important}
+.tblcard tbody tr{transition:background .15s var(--ease)}
+.tblcard tbody tr:hover{background:#f8f9fa}
+
+/* 內嵌小格：凹面底色取代平面描邊 */
+.gsm,.well{background:var(--well);border-color:transparent !important}
+
+/* 數字一律等寬 */
+b,strong,td,.num{font-feature-settings:"tnum" 1}
+
+/* 可點的卡片：滑過微浮起 */
+.card.hov{transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+@media (hover:hover){.card.hov:hover{transform:translateY(-1px);box-shadow:var(--sh-lift)}}
+
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
