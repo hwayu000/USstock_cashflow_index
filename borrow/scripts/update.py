@@ -278,6 +278,59 @@ def band_of(v):
     return next(k for k, b in enumerate(BINS) if b[0] <= v < b[1]) if v is not None else None
 
 
+RISE_PTS, RISE_DAYS = 20, 10   # 事先宣告：10 個交易日內指數上升 ≥ 20 點＝快速走高
+CRASH_DD = -10                 # 大跌事件：之後 21 日 SPX 最大回撤 ≤ −10%
+
+
+def trend_stats(rows, bt_rows):
+    """走勢：與 N 日前比較、連續上升／待在高區天數、快速走高的歷史結果、歷次大跌前的指數水準。"""
+    sc = [r for r in rows if r["score"] is not None]
+    v = [r["score"] for r in sc]
+    chg = {n: round(v[-1] - v[-1 - n], 1) for n in (5, 10, 21) if len(v) > n}
+    up = 0
+    for k in range(len(v) - 1, 0, -1):
+        if v[k] > v[k - 1]:
+            up += 1
+        else:
+            break
+    hi = 0
+    for x in reversed(v):
+        if x >= 75:
+            hi += 1
+        else:
+            break
+    low21 = min(v[-22:])
+    # 快速走高（事先宣告的定義）之後 21 日的結果
+    idx = {r["d"]: i for i, r in enumerate(sc)}
+    def rising(r):
+        i = idx[r["d"]]
+        return i >= RISE_DAYS and r["score"] - sc[i - RISE_DAYS]["score"] >= RISE_PTS
+    def stat(rs):
+        return {"n": len(rs), "d5": round(100 * sum(r["fdd"] <= -5 for r in rs) / len(rs), 1) if rs else None,
+                "d10": round(100 * sum(r["fdd"] <= CRASH_DD for r in rs) / len(rs), 1) if rs else None}
+    cond = {"rise": stat([r for r in bt_rows if rising(r)]),
+            "high": stat([r for r in bt_rows if r["score"] >= 75]),
+            "highRise": stat([r for r in bt_rows if r["score"] >= 75 and rising(r)])}
+    # 每日樣本彼此重疊（相鄰日看的是幾乎同一段 21 日），實際獨立的行情段數遠少於天數：相隔 > 60 交易日才算新的一段
+    pos = {r["d"]: i for i, r in enumerate(bt_rows)}
+    hit = [pos[r["d"]] for r in bt_rows if r["score"] >= 75 and r["fdd"] <= CRASH_DD]
+    cond["high"]["eps"] = sum(1 for k, i in enumerate(hit) if k == 0 or i - hit[k - 1] > 60)
+    cond["high"]["share"] = round(100 * cond["high"]["n"] / len(bt_rows), 1)   # 全期有多少比例的日子在高區
+    # 歷次大跌：連續觸發的日子算同一次，取第一天（訊號日），間隔 ≥ 21 日才算新事件
+    ev, last = [], None
+    for i, r in enumerate(bt_rows):
+        if r["fdd"] <= CRASH_DD:
+            if last is None or i - last > HORIZON:
+                ev.append({"d": r["d"], "score": round(r["score"], 1), "dd": round(r["fdd"], 1)})
+            last = i
+    s_ev = sorted(e["score"] for e in ev)
+    crash = {"n": len(ev), "events": ev,
+             "median": round(stats.median(s_ev), 1) if s_ev else None,
+             "ge75": sum(x >= 75 for x in s_ev), "ge60": sum(x >= 60 for x in s_ev), "lt40": sum(x < 40 for x in s_ev)}
+    return {"chg": chg, "up": up, "upFrom": round(v[-1 - up], 1), "daysHigh": hi, "low21": round(low21, 1), "riseDef": [RISE_PTS, RISE_DAYS],
+            "rising": bool(len(v) > RISE_DAYS and v[-1] - v[-1 - RISE_DAYS] >= RISE_PTS), "cond": cond, "crash": crash}
+
+
 def main():
     errs, sources = [], []
     P = {}
@@ -419,7 +472,10 @@ def main():
         ccc = ice["ccc"][-1][1]
         alerts.append(alert("ccc", "CCC 利差回到企穩線", f"ICE CCC 及以下 OAS < {CCC_STABLE}%", ccc < CCC_STABLE, f"{ccc:.2f}%", "good"))
 
+    trend = trend_stats(rows, bt_rows)
+
     out = {
+        "trend": trend,
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "asof": L["d"], "sig": sig, "alerts": alerts,
         "settle": settle, "diverge": diverge, "ice": {k: v[-130:] for k, v in ice.items()} if ice else None,
         "cal": {"bins": cal_bins, "base": base, "periods": per, "horizon": HORIZON}, "bins": BINS,
@@ -528,6 +584,91 @@ def layers(out):
     return [("管道層", pipe), ("價格層", price), ("信用層", credit)]
 
 
+def _sg(x):
+    """帶號整數；四捨五入為 0 時不帶號（避免 −0）。"""
+    r = round(x)
+    return f"{r:+d}" if r else "0"
+
+
+def trend_lines(out):
+    """走勢與歷史統計的文字（推播文字版、Rich 版、圖卡說明共用）。"""
+    t, s = out.get("trend"), out["sig"]
+    if not t:
+        return [], []
+    c, cr, base = t["chg"], t["crash"], out["cal"]["base"]
+    g = lambda n: c.get(n, c.get(str(n)))
+    now = [f"與 5 個交易日前比 {_sg(g(5))}、10 個交易日前 {_sg(g(10))}、21 個交易日前 {_sg(g(21))} 點"]
+    if t["up"] >= 2:
+        now.append(f"連續上升 {t['up']} 天，從 {t['upFrom']:.0f} 升到 {s['score']:.0f}（+{s['score'] - t['upFrom']:.0f} 點）")
+    if t["daysHigh"]:
+        now.append(f"已在高區（≥75）第 {t['daysHigh']} 天")
+    hi, ri = t["cond"]["high"], t["cond"]["rise"]
+    hist = [f"指數 ≥75 時，21 日內 SPX 跌超過 10% 的比例 {hi['d10']:.1f}%，約為全期平均 {base['d10']:.1f}% 的 {hi['d10'] / base['d10']:.1f} 倍"
+            + (f"（命中集中在 {hi['eps']} 段行情，樣本有限）" if hi.get("eps") else ""),
+            f"單看快速走高（{t['riseDef'][1]} 個交易日內升 ≥{t['riseDef'][0]} 點）為 {ri['d10']:.1f}%，與平均相近，本身不構成訊號",
+            f"2008 年以來 {cr['n']} 次跌超過 10%，起跌前指數中位數 {cr['median']:.0f}；{cr['ge75']} 次在高區"
+            + (f"（平常約 {hi['share']:.0f}% 的日子在高區）" if hi.get("share") is not None else "")
+            + f"、{cr['lt40']} 次低於 40，沒有固定的崩盤門檻"]
+    return now, hist
+
+
+def card_spec(out):
+    s, t = out["sig"], out.get("trend") or {}
+    L3 = layers(out)
+    qs = {"管道層": "錢夠不夠", "價格層": "是不是加息預期", "信用層": "貴在誰身上"}
+    spec = {"title": "借錢成本雷達", "date": f"{out['asof'].replace('-', '/')} 收盤", "score": s["score"], "band": s["band"],
+            "bandName": BINS[s["band"]][2], "prev": s.get("scorePrev"),
+            "layers": [(lv, f"0{i + 1}", n, qs[n], w, v) for i, (n, (lv, v, w)) in enumerate(L3)],
+            "bars": [("高收益落後公債", f"HYG÷IEF 21 日 {-s['Araw']:+.2f}%", s["A"]),
+                     ("高收益落後投資級", f"HYG÷LQD 21 日 {-s['Craw']:+.2f}%", s["C"])],
+            "alerts": [(a["kind"], a["name"], a["now"]) for a in out["alerts"]
+                       if a["on"] and not (a["id"] == "mid" and s["band"] >= 3)],  # 已在高區就不重複列「偏高」
+            "foot": f"更新 {out['updated']}"}
+    if t:
+        c = t["chg"]
+        g = lambda n: c.get(n, c.get(str(n)))
+        col = lambda x: "#e30613" if round(x) > 0 else "#00875a" if round(x) < 0 else "#0f1114"
+        spec["trend"] = [("vs 5 交易日前", f"{_sg(g(5))}", "點", col(g(5))), ("vs 10 交易日前", f"{_sg(g(10))}", "點", col(g(10))),
+                         ("連續上升", f"{t['up']}", f"天（自 {t['upFrom']:.0f}）", "#0f1114"),
+                         ("高區天數", f"{t['daysHigh']}", "天（≥75）", "#e30613" if t["daysHigh"] else "#0f1114")]
+        spec["trendLine"] = f"近 21 個交易日低點 {t['low21']:.0f}，與 21 個交易日前比 {_sg(g(21))} 點"
+        _, hist = trend_lines(out)
+        spec["note"] = "<strong>歷史上怎麼看</strong><br>" + "<br>".join("・" + html.escape(x) for x in hist)
+    if out.get("ice") and not any(a["id"] == "ccc" and a["on"] for a in out["alerts"]):   # 已觸發時上面已列，不重複
+        ccc = out["ice"]["ccc"][-1][1]
+        spec["alerts"].append(("good" if ccc < CCC_STABLE else "bad", f"CCC 利差（企穩線 {CCC_STABLE}%）", f"{ccc:.2f}%"))
+    return spec
+
+
+def _send_photo(token, chat, png, caption):
+    """sendPhoto（multipart），caption 用 HTML，下方掛 inline 按鈕。"""
+    bd = "----tgcard" + os.urandom(8).hex()
+    parts = []
+    fields = {"chat_id": str(chat), "caption": caption, "parse_mode": "HTML"}
+    if _kb():
+        fields["reply_markup"] = json.dumps(_kb(), ensure_ascii=False)
+    for k, v in fields.items():
+        parts.append(f'--{bd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    with open(png, "rb") as f:
+        img = f.read()
+    parts.append(f'--{bd}\r\nContent-Disposition: form-data; name="photo"; filename="card.png"\r\nContent-Type: image/png\r\n\r\n'.encode()
+                 + img + b"\r\n")
+    parts.append(f"--{bd}--\r\n".encode())
+    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendPhoto", data=b"".join(parts),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={bd}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(e.read().decode("utf-8", "replace")[:200])
+
+
+def make_card(out, png):
+    sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "scripts"))
+    import tgcard
+    return tgcard.render(tgcard.card(card_spec(out)), png)
+
+
 def notify(out):
     """DAILY=1：每天推日報。未設：只在區間、警示或資料停更變化時推。沒設 token 時只印出，不送出。"""
     try:
@@ -577,6 +718,9 @@ def notify(out):
     t += ["", emoji_gauge(s["score"]), E("0 低 ─ 40 中 ─ 60 偏高（警示）─ 75 高（危險）─ 100")]
     if cb.get("d10") is not None:
         t.append(f"歷史上在「{bn}」區，21 日內 SPX 跌超過 10% 的比例 {cb['d10']:.1f}%（全期平均 {base['d10']:.1f}%）")
+    tn, th = trend_lines(out)
+    if tn:
+        t += ["", "<b>走勢</b>"] + [E(x) for x in tn] + ["", "<b>歷史上怎麼看</b>"] + ["・" + E(x) for x in th]
     t += ["", "<b>三層判讀</b>"] + [f"{LV[lv]} {n}｜{E(w)}　{E(v)}" for n, (lv, v, w) in L3]
     t += ["", "<b>成分</b>（5 年百分位，┃ 為 75 警戒線）"]
     for n, p, ex in comps:
@@ -601,6 +745,9 @@ def notify(out):
              + "".join(f"<td align=\"center\">{'📍 ' + format(sc, '.0f') if lo <= sc < hi or (hi == 100 and sc >= lo) else f'{lo}–{hi}'}</td>"
                        for lo, hi in ((0, 40), (40, 60), (60, 75), (75, 100)))
              + f"</tr></table><p>{gap}</p>")
+    if tn:
+        h.append("<h4>走勢</h4><ul>" + "".join(f"<li>{E(x)}</li>" for x in tn) + "</ul>"
+                 "<details><summary>歷史上怎麼看</summary><ul>" + "".join(f"<li>{E(x)}</li>" for x in th) + "</ul></details>")
     h.append("<table bordered compact><caption>三層判讀（先排除管道，再看價格，最後定位信用）</caption>"
              + "".join(f"<tr><td>{LV[lv]} {n}</td><td><b>{E(w)}</b></td><td>{E(v)}</td></tr>" for n, (lv, v, w) in L3) + "</table>")
     h.append("<table bordered compact><caption>成分（5 年百分位，┃ 為 75 警戒線）</caption>"
@@ -622,6 +769,11 @@ def notify(out):
         h.append(f'<tg-button-row><tg-button type="url" style="primary" url="{E(url)}">開借錢成本雷達</tg-button></tg-button-row>')
     rich = "".join(h)
 
+    cap = [f"<b>借錢成本指數 {s['score']:.0f}／100（{bn}）</b>{dlt}"] + bells + [E(x) for x in tn]
+    cap += ["", "觸發中：" + "、".join(E(a["name"]) for a in on) if on else "觸發中：無"]
+    caption = "\n".join(cap)[:1000]
+    if os.environ.get("CARD_OUT"):  # 本機預覽圖卡
+        print("[card]", make_card(out, os.environ["CARD_OUT"]))
     if not (os.environ.get("DAILY") or changed):
         print("[tg] 無變化，不推播")
         return
@@ -629,6 +781,13 @@ def notify(out):
     if not (tok and chat):
         print("[tg] 未設定 token／TG_CHAT_ID，預定推播內容：\n" + msg + "\n\n[rich]\n" + rich)
         return
+    if os.environ.get("TG_CARD", "1") == "1":  # 先送圖卡；截圖或上傳失敗退回 Rich
+        try:
+            png = make_card(out, os.path.join(DATA_DIR, "card.png"))
+            print("[tg] 已推播（圖卡）", _send_photo(tok, chat, png, caption))
+            return
+        except Exception as e:
+            print("[tg] 圖卡推播失敗，改 Rich：", str(e)[:160])
     try:
         print("[tg] 已推播（Rich）", _send_rich(tok, chat, rich))
         return
