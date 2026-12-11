@@ -781,7 +781,7 @@ def notify(out):
     if not (tok and chat):
         print("[tg] 未設定 token／TG_CHAT_ID，預定推播內容：\n" + msg + "\n\n[rich]\n" + rich)
         return
-    if os.environ.get("TG_CARD", "1") == "1":  # 先送圖卡；截圖或上傳失敗退回 Rich
+    if os.environ.get("TG_CARD") == "1":  # 預設送 Rich 訊息；TG_CARD=1 才改送圖卡
         try:
             png = make_card(out, os.path.join(DATA_DIR, "card.png"))
             print("[tg] 已推播（圖卡）", _send_photo(tok, chat, png, caption))
