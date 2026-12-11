@@ -705,6 +705,16 @@ def emoji_gauge(score, n=12):
     return "".join(cells)
 
 
+def zdot(p):
+    """四區色點，與儀表板分區一致：<40 綠、40–60 黃、60–75 橘、≥75 紅。"""
+    return "🔴" if p >= 75 else "🟠" if p >= 60 else "🟡" if p >= 40 else "🟢"
+
+
+def znum(p):
+    """Rich 訊息不能改字色：高區數字加螢光底（<mark>），其餘粗體。"""
+    return f"<mark>{p:.0f}</mark>" if p >= 75 else f"<b>{p:.0f}</b>"
+
+
 def pbar(p, n=20):
     """百分位條（等寬），在 75 的位置畫警戒線 ┃。"""
     on = round(max(0, min(100, p)) / 100 * n)
@@ -762,7 +772,7 @@ def notify(out):
     def comp(name, p, extra):
         if p is None:
             return f"⚪ {name}：無資料"
-        return "\n".join([f"{'🔴' if p >= 75 else '🟡' if p >= 60 else '🟢'} {name} <b>{p:.0f}</b>",
+        return "\n".join([f"{zdot(p)} {name} <b>{p:.0f}</b>",
                           f"<code>{pbar(p)}</code>", extra, ""])
     lines += ["", "<b>成分</b>（5 年百分位，┃ 為 75 警戒線）",
               comp("翻轉強度", s["A"], E(f"VIX/VIX3M {s['ratio']:.2f}（>1 代表前端恐慌高於中期）")),
@@ -918,7 +928,7 @@ def rich_digest(out, old, s, ph, cb, cal, nx, flips, on, url):
     E = html.escape
     h = []
     if s["score"] is not None:
-        h.append(f"<h3>共識崩塌指數 {s['score']:.0f}／100</h3>"
+        h.append(f"<h3>{zdot(s['score'])} 共識崩塌指數 {s['score']:.0f}／100</h3>"
                  f"<p><mark>{E(out['bins'][s['band']][2])}</mark>　{E(out['phaseName'])}</p>")
     else:
         h.append(f"<h3>共識崩塌雷達｜{E(out['phaseName'])}</h3>")
@@ -934,7 +944,7 @@ def rich_digest(out, old, s, ph, cb, cal, nx, flips, on, url):
         nxt = next(((b, n) for b, n in ((40, "中"), (60, "偏高（警示）"), (75, "高（危險）")) if sc < b), None)
         gap = f"距「{nxt[1]}」線 {nxt[0]} 還差 <b>{nxt[0] - sc:.0f}</b>" if nxt else "已在最高區間"
         h.append("<table bordered compact><tr><th>低</th><th>中</th><th>偏高</th><th>高</th></tr><tr>"
-                 + "".join(f"<td align=\"center\">{'📍 ' + format(sc, '.0f') if lo <= sc < hi or (hi == 100 and sc >= lo) else f'{lo}–{hi}'}</td>"
+                 + "".join(f"<td align=\"center\">{zdot(sc) + ' ' + znum(sc) if lo <= sc < hi or (hi == 100 and sc >= lo) else f'{lo}–{hi}'}</td>"
                            for lo, hi in ((0, 40), (40, 60), (60, 75), (75, 100)))
                  + f"</tr></table><p>{gap}</p>")
     h.append("<p>" + " ─ ".join(("✅ " + PHASES[k]) if k < ph else (f"📍 <b>{PHASES[k]}</b>" if k == ph else "⚪ " + PHASES[k])
@@ -943,8 +953,7 @@ def rich_digest(out, old, s, ph, cb, cal, nx, flips, on, url):
     def row(name, p, extra):
         if p is None:
             return f"<tr><td>⚪ {name}</td><td align=\"right\">—</td><td>無資料</td></tr>"
-        d = "🔴" if p >= 75 else "🟡" if p >= 60 else "🟢"
-        return (f"<tr><td>{d} {name}</td><td align=\"right\"><b>{p:.0f}</b></td><td>{extra}</td></tr>"
+        return (f"<tr><td>{zdot(p)} {name}</td><td align=\"right\">{znum(p)}</td><td>{extra}</td></tr>"
                 f"<tr><td colspan=\"3\"><code>{pbar(p)}</code></td></tr>")
     h.append("<table bordered compact><caption>成分（5 年百分位，┃ 為 75 警戒線）</caption>"
              "<tr><th>成分</th><th align=\"right\">百分位</th><th>依據</th></tr>"
@@ -967,8 +976,9 @@ def rich_digest(out, old, s, ph, cb, cal, nx, flips, on, url):
     if gr:
         base = out["gs"]["base"]["h21"]["med"]
         pf = lambda v: "—" if v is None else f"{v * 100:+.1f}%"
+        tr = lambda v: "" if v is None or base is None else "📉 " if v - base <= -.005 else "📈 " if v - base >= .005 else ""
         h.append("<table bordered compact><caption>博弈態</caption><tr><th>組別</th><th align=\"center\">成立</th><th align=\"right\">觸發後 21 日</th></tr>"
-                 + "".join(f"<tr><td>{d} {E(n)}</td><td align=\"center\">{k}/{m}</td><td align=\"right\">{pf(md)}</td></tr>" for d, n, k, m, md in gr)
+                 + "".join(f"<tr><td>{d} {E(n)}</td><td align=\"center\">{k}/{m}</td><td align=\"right\">{tr(md)}{pf(md)}</td></tr>" for d, n, k, m, md in gr)
                  + f"<tr><td>全期基準</td><td></td><td align=\"right\">{pf(base)}</td></tr></table>")
     if flips:
         h.append("<h4>變化</h4><ul>" + "".join(

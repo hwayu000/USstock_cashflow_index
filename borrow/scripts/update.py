@@ -556,6 +556,16 @@ def emoji_gauge(score, n=12):
     return "".join(cells)
 
 
+def zdot(p):
+    """四區色點，與儀表板分區一致：<40 綠、40–60 黃、60–75 橘、≥75 紅。"""
+    return "🔴" if p >= 75 else "🟠" if p >= 60 else "🟡" if p >= 40 else "🟢"
+
+
+def znum(p):
+    """Rich 訊息不能改字色：高區數字加螢光底（<mark>），其餘粗體。"""
+    return f"<mark>{p:.0f}</mark>" if p >= 75 else f"<b>{p:.0f}</b>"
+
+
 def pbar(p, n=20):
     on = round(max(0, min(100, p)) / 100 * n)
     cells = ["█" if k < on else "░" for k in range(n)]
@@ -711,7 +721,7 @@ def notify(out):
     url = os.environ.get("DASHBOARD_URL")
     comps = [("高收益落後公債", s["A"], f"HYG÷IEF 21 日 {-s['Araw']:+.2f}%"),
              ("高收益落後投資級", s["C"], f"HYG÷LQD 21 日 {-s['Craw']:+.2f}%")]
-    dot = lambda p: "🔴" if p >= 75 else "🟡" if p >= 60 else "🟢"
+    dot = zdot
 
     # 文字版（Rich 失敗時的備援）
     t = [f"<b>借錢成本指數 {s['score']:.0f}／100（{bn}）</b>{dlt}"] + bells
@@ -738,11 +748,11 @@ def notify(out):
     sc = s["score"]
     nxt = next(((b, n) for b, n in ((40, "中"), (60, "偏高（警示）"), (75, "高（危險）")) if sc < b), None)
     gap = f"距「{nxt[1]}」線 {nxt[0]} 還差 <b>{nxt[0] - sc:.0f}</b>" if nxt else "已在最高區間"
-    h = [f"<h3>借錢成本指數 {sc:.0f}／100</h3><p><mark>{bn}</mark>　{E(s.get('rate') or '')}{dlt}</p>"]
+    h = [f"<h3>{zdot(sc)} 借錢成本指數 {sc:.0f}／100</h3><p><mark>{bn}</mark>　{E(s.get('rate') or '')}{dlt}</p>"]
     if bells:
         h.append("<blockquote>" + "<br>".join(bells) + "</blockquote>")
     h.append("<table bordered compact><tr><th>低</th><th>中</th><th>偏高</th><th>高</th></tr><tr>"
-             + "".join(f"<td align=\"center\">{'📍 ' + format(sc, '.0f') if lo <= sc < hi or (hi == 100 and sc >= lo) else f'{lo}–{hi}'}</td>"
+             + "".join(f"<td align=\"center\">{zdot(sc) + ' ' + znum(sc) if lo <= sc < hi or (hi == 100 and sc >= lo) else f'{lo}–{hi}'}</td>"
                        for lo, hi in ((0, 40), (40, 60), (60, 75), (75, 100)))
              + f"</tr></table><p>{gap}</p>")
     if tn:
@@ -752,7 +762,7 @@ def notify(out):
              + "".join(f"<tr><td>{LV[lv]} {n}</td><td><b>{E(w)}</b></td><td>{E(v)}</td></tr>" for n, (lv, v, w) in L3) + "</table>")
     h.append("<table bordered compact><caption>成分（5 年百分位，┃ 為 75 警戒線）</caption>"
              "<tr><th>成分</th><th align=\"right\">百分位</th><th>依據</th></tr>"
-             + "".join(f"<tr><td>{dot(p)} {n}</td><td align=\"right\"><b>{p:.0f}</b></td><td>{E(ex)}</td></tr>"
+             + "".join(f"<tr><td>{dot(p)} {n}</td><td align=\"right\">{znum(p)}</td><td>{E(ex)}</td></tr>"
                        f"<tr><td colspan=\"3\"><code>{pbar(p)}</code></td></tr>" for n, p, ex in comps) + "</table>")
     if cb.get("d10") is not None:
         h.append(f"<details><summary>歷史對照：「{bn}」區</summary><p>21 日內 SPX 跌超過 10% 的比例 <b>{cb['d10']:.1f}%</b>、"
