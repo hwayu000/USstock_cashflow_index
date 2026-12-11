@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bl
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "scripts"))
+import hizone  # noqa: E402
 DATA_DIR = os.path.join(ROOT, "data")
 STATE = os.path.join(DATA_DIR, "state.json")
 SNAP = os.path.join(DATA_DIR, "snapshots.json")
@@ -451,6 +453,7 @@ def main():
     evs = events(rows, onsets)
     bt = backtest(rows, onsets)
     cal = score_eval(rows)
+    hz = hizone.summary([(r["d"], r["score"], r["SPX"]) for r in rows], since=BT_FROM)
     if cal is None:
         cal = dict(prior["cal"], stale=True) if prior.get("cal") else None
     L, prev = rows[-1], rows[-2]
@@ -654,7 +657,7 @@ def main():
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "asof": L["d"],
         "phase": phase, "phaseName": PHASES[phase], "st": L["st"], "sig": sig, "sincePeak": since_peak,
-        "alerts": alerts, "gs": gs, "gsStale": gs_stale, "opt": opt, "optStale": opt_stale, "events": evs[::-1], "backtest": bt, "cal": cal, "bins": BINS, "decayMed": decay_med,
+        "alerts": alerts, "gs": gs, "gsStale": gs_stale, "opt": opt, "optStale": opt_stale, "events": evs[::-1], "backtest": bt, "cal": cal, "hz": hz, "bins": BINS, "decayMed": decay_med,
         "halfMed": stats.median(hs), "quarterMed": stats.median(qs), "evCount": len(evs),
         "kospi": {"y": L["d"][:4], "n": sum(1 for c in cb if c["d"].startswith(L["d"][:4])), "last": cb[-1] if cb else None},
         "sources": sources, "stale": stale, "errs": errs,
@@ -742,6 +745,8 @@ def notify(out):
                f"{out['bins'][old['band']][2]} → <b>高</b>：{out['sig']['score']:.0f}／100（門檻 75）"]
         if _cb and _cb.get("d10") is not None:
             _al.append(f"歷史上進入高區後 21 日內 SPX 跌超過 10% 的比例 {_cb['d10']:.1f}%（全期平均 {out['cal']['base']['d10']:.1f}%）")
+        _hn, _hh = hizone.lines(out.get("hz"))
+        _al += [html.escape(x) for x in _hn] + (["", "<b>歷史上進入高區之後</b>"] + ["・" + html.escape(x) for x in _hh] if _hh else [])
         if _tok and _chat:
             try:
                 print("[tg] 已推高區警報", _send(_tok, _chat, "\n".join(_al)))
@@ -767,6 +772,9 @@ def notify(out):
     if cb and cal.get("base"):
         lines.append(f"歷史上在「{cb['name']}」區，21 日內 SPX 跌超過 10% 的比例 {cb['d10']:.1f}%、超過 5% 為 {cb['d5']:.1f}%（全期平均 {cal['base']['d10']:.1f}%／{cal['base']['d5']:.1f}%）")
 
+    _tn2, _th2 = hizone.lines(out.get("hz")) if s["band"] == 3 else ([], [])
+    if _th2:
+        lines += ["", "<b>高區之後</b>"] + [E(x) for x in _tn2] + ["・" + E(x) for x in _th2]
     lines += ["", f"階段 {ph}/3", " ─ ".join(("✅ " + PHASES[k]) if k < ph else (f"📍 <b>{PHASES[k]}</b>" if k == ph else "⚪ " + PHASES[k]) for k in (1, 2, 3))]
 
     def comp(name, p, extra):
@@ -947,6 +955,10 @@ def rich_digest(out, old, s, ph, cb, cal, nx, flips, on, url):
                  + "".join(f"<td align=\"center\">{zdot(sc) + ' ' + znum(sc) if lo <= sc < hi or (hi == 100 and sc >= lo) else f'{lo}–{hi}'}</td>"
                            for lo, hi in ((0, 40), (40, 60), (60, 75), (75, 100)))
                  + f"</tr></table><p>{gap}</p>")
+    _hn, _hh = hizone.lines(out.get("hz")) if s["band"] == 3 else ([], [])
+    if _hn or _hh:
+        h.append("<h4>高區之後</h4>" + ("<ul>" + "".join(f"<li>{E(x)}</li>" for x in _hn) + "</ul>" if _hn else "")
+                 + "<details open><summary>歷史上進入高區之後</summary><ul>" + "".join(f"<li>{E(x)}</li>" for x in _hh) + "</ul></details>")
     h.append("<p>" + " ─ ".join(("✅ " + PHASES[k]) if k < ph else (f"📍 <b>{PHASES[k]}</b>" if k == ph else "⚪ " + PHASES[k])
                                 for k in (1, 2, 3)) + f"　（{ph}/3）</p>")
 

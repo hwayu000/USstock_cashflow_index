@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "scripts"))
+import hizone  # noqa: E402
 DATA_DIR = os.path.join(ROOT, "data")
 CACHE = os.path.join(DATA_DIR, "cache")
 STATE = os.path.join(DATA_DIR, "state.json")
@@ -473,9 +475,10 @@ def main():
         alerts.append(alert("ccc", "CCC 利差回到企穩線", f"ICE CCC 及以下 OAS < {CCC_STABLE}%", ccc < CCC_STABLE, f"{ccc:.2f}%", "good"))
 
     trend = trend_stats(rows, bt_rows)
+    hz = hizone.summary([(r["d"], r["score"], r["spx"]) for r in rows], since=bt_rows[0]["d"])
 
     out = {
-        "trend": trend,
+        "trend": trend, "hz": hz,
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "asof": L["d"], "sig": sig, "alerts": alerts,
         "settle": settle, "diverge": diverge, "ice": {k: v[-130:] for k, v in ice.items()} if ice else None,
         "cal": {"bins": cal_bins, "base": base, "periods": per, "horizon": HORIZON}, "bins": BINS,
@@ -699,6 +702,8 @@ def notify(out):
                f"{out['bins'][old['band']][2]} → <b>高</b>：{s['score']:.0f}／100（門檻 75）"]
         if _cb and _cb.get("d10") is not None:
             _al.append(f"歷史上進入高區後 21 日內 SPX 跌超過 10% 的比例 {_cb['d10']:.1f}%（全期平均 {out['cal']['base']['d10']:.1f}%）")
+        _hn, _hh = hizone.lines(out.get("hz"))
+        _al += [html.escape(x) for x in _hn] + (["", "<b>歷史上進入高區之後</b>"] + ["・" + html.escape(x) for x in _hh] if _hh else [])
         if _tok and _chat:
             try:
                 print("[tg] 已推高區警報", _send(_tok, _chat, "\n".join(_al)))
@@ -731,6 +736,9 @@ def notify(out):
     tn, th = trend_lines(out)
     if tn:
         t += ["", "<b>走勢</b>"] + [E(x) for x in tn] + ["", "<b>歷史上怎麼看</b>"] + ["・" + E(x) for x in th]
+    _tn2, _th2 = hizone.lines(out.get("hz")) if s["band"] == 3 else ([], [])
+    if _th2:
+        t += ["", "<b>高區之後</b>"] + [E(x) for x in _tn2] + ["・" + E(x) for x in _th2]
     t += ["", "<b>三層判讀</b>"] + [f"{LV[lv]} {n}｜{E(w)}　{E(v)}" for n, (lv, v, w) in L3]
     t += ["", "<b>成分</b>（5 年百分位，┃ 為 75 警戒線）"]
     for n, p, ex in comps:
@@ -758,6 +766,10 @@ def notify(out):
     if tn:
         h.append("<h4>走勢</h4><ul>" + "".join(f"<li>{E(x)}</li>" for x in tn) + "</ul>"
                  "<details><summary>歷史上怎麼看</summary><ul>" + "".join(f"<li>{E(x)}</li>" for x in th) + "</ul></details>")
+    _hn, _hh = hizone.lines(out.get("hz")) if s["band"] == 3 else ([], [])
+    if _hn or _hh:
+        h.append("<h4>高區之後</h4>" + ("<ul>" + "".join(f"<li>{E(x)}</li>" for x in _hn) + "</ul>" if _hn else "")
+                 + "<details open><summary>歷史上進入高區之後</summary><ul>" + "".join(f"<li>{E(x)}</li>" for x in _hh) + "</ul></details>")
     h.append("<table bordered compact><caption>三層判讀（先排除管道，再看價格，最後定位信用）</caption>"
              + "".join(f"<tr><td>{LV[lv]} {n}</td><td><b>{E(w)}</b></td><td>{E(v)}</td></tr>" for n, (lv, v, w) in L3) + "</table>")
     h.append("<table bordered compact><caption>成分（5 年百分位，┃ 為 75 警戒線）</caption>"
