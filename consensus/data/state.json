@@ -1,1 +1,1 @@
-{"phase": 1, "band": 3, "stale": [], "hi": true, "mid": true, "flip": false, "recover": false, "peak2": false, "gs1": false, "gs2": false, "gs3": false, "gsok": {"1": 0, "2": 0, "3": 0}}
+{"phase": 1, "band": 2, "stale": [], "hi": false, "mid": true, "flip": false, "recover": false, "peak2": false, "gs1": false, "gs2": false, "gs3": false, "gsok": {"1": 0, "2": 1, "3": 0}}
