@@ -103,7 +103,7 @@ def main():
     spx = ohlc("^GSPC")
     add("S&P 500", "全部", "Yahoo", max(spx), "FRED SP500", lambda: same(spx, fred("SP500"), .02))
     ndx = ohlc("^NDX")
-    add("納指 100", "總覽・共識崩塌", "Yahoo", max(ndx), "FRED NASDAQ100", lambda: same(ndx, fred("NASDAQ100"), .5))
+    add("NAS100", "總覽・共識崩塌", "Yahoo", max(ndx), "FRED NASDAQ100", lambda: same(ndx, fred("NASDAQ100"), .5))
     add("信用債 ETF（HYG、LQD、IEF）", "借錢成本", "Yahoo 還原收盤", B["asof"], stale=any("ETF" in x for x in B["stale"]))
     y2 = dict(B["sig"]["y2S"])
     add("美債 2 年期殖利率", "借錢成本", "財政部", max(y2), "FRED DGS2", lambda: same(y2, fred("DGS2"), .005), stale=any("美債" in x for x in B["stale"]))

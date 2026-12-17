@@ -877,7 +877,7 @@ def gs_signal(out, old):
                   f"21 日報酬中位 <b>{pf(h21['med'])}</b>（{pf(B['h21']['med'])}）",
                   f"21 日內跌逾 5% <b>{pc(h21['dd5'])}</b>（{pc(B['h21']['dd5'])}）",
                   f"63 日上漲比例 <b>{pc(h63['up'])}</b>（{pc(B['h63']['up'])}）"]
-            for code, label in (("nq", "納指 100"), ("gc", "黃金")):
+            for code, label in (("nq", "NAS100"), ("gc", "GOLD")):
                 a_ = (g.get("assets") or {}).get(code)
                 if a_ and a_["g"].get(k, a_["g"].get(str(k))):
                     ak = a_["g"].get(k) or a_["g"].get(str(k))

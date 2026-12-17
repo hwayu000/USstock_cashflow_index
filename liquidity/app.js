@@ -293,7 +293,7 @@ function hist(H,D){
     table();overlay();legend(null);
   }
   const symName=k=>(H.symbols.find(s=>s.key===k)||{}).name||k;
-  const symShort={NQ:"納指 100",ES:"S&amp;P 500",GC:"黃金"};
+  const symShort={NQ:"NAS100",ES:"S&amp;P 500",GC:"GOLD"};
 
   $("#symtab").innerHTML=[...H.symbols].sort((a,b)=>(b.key==="GC")-(a.key==="GC")).map(s=>`<button data-k="${s.key}" aria-pressed="false">${symShort[s.key]||s.key}</button>`).join("");
   $("#symtab").addEventListener("click",e=>{const b=e.target.closest("button");if(b) setSym(b.dataset.k)});
@@ -326,7 +326,7 @@ function hist(H,D){
     const ph=phaseAt(d),dg=sym==="GC"?1:2;
     const pl=ph==="live"?{n:"本次・"+PH[livePhase].n,c:PH[livePhase].c}:ph?PH[ph]:null;
     const s=WEEK?(spRows.find(x=>x[0]===d)||[])[1]:spMap.get(d);
-    $("#ohlc").innerHTML=`<span><b>${symShort[sym]}期貨</b> ${md(d)}${WEEK?" 週":""}</span><span>開 <b>${fmt(o,dg)}</b></span><span>高 <b>${fmt(h,dg)}</b></span><span>低 <b>${fmt(l,dg)}</b></span><span>收 <b>${fmt(c,dg)}</b></span>`+
+    $("#ohlc").innerHTML=`<span><b>${symShort[sym]} 期貨</b> ${md(d)}${WEEK?" 週":""}</span><span>開 <b>${fmt(o,dg)}</b></span><span>高 <b>${fmt(h,dg)}</b></span><span>低 <b>${fmt(l,dg)}</b></span><span>收 <b>${fmt(c,dg)}</b></span>`+
       (s!==undefined?`<span>隔夜資金利差 <b style="color:${s>5?C.red:s>0?C.yellow:C.ink}">${fmt(s,0,1)} bp</b></span>`:"")+
       (pl?`<span class="ph" style="color:${pl.c};background:${pl.c}1f">${pl.n}</span>`:"");
   }
@@ -378,7 +378,7 @@ function hist(H,D){
       if(live||on) g+=`<circle cx="${X(lp[0])}" cy="${Y(lp[1])}" r="4.5" fill="${col}"/><text x="${Math.min(X(lp[0])+8,W-R-60)}" y="${Y(lp[1])-8}" fill="${col}" font-size="14" font-weight="500" font-family="Noto Sans TC">${esc(live?"本次 第"+(lp[0])+"日":l.e.name)}</text>`;
     });
     $("#ov").innerHTML=`<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="各次錢荒對齊疊圖">${g}</svg>`;
-    $("#ovt").innerHTML=`${symShort[sym]}期貨各次錢荒疊圖`;
+    $("#ovt").innerHTML=`${symShort[sym]} 期貨各次錢荒疊圖`;
     $("#ovlg").innerHTML=`<span style="color:var(--acc)">━ 本次</span>　<span style="color:var(--ink)">━ 選取事件</span>　<span>━ 其他事件</span>　<span style="white-space:nowrap">0% = 錢荒前一日收盤</span>`;
   }
 

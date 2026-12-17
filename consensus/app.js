@@ -218,7 +218,7 @@ function chart(D){
   }
   const bands=new Bands();candle.attachPrimitive(bands);
   const SYMS=["SPX","NDX","KOSPI"].filter(s=>H.px[s]);
-  const SN={SPX:"S&amp;P 500",NDX:"納指 100",KOSPI:"KOSPI"};let sym="SPX",dates=[];
+  const SN={SPX:"S&amp;P 500",NDX:"NAS100",KOSPI:"KOSPI"};let sym="SPX",dates=[];
   $("#symtab").innerHTML=SYMS.map(s=>`<button data-s="${s}" aria-pressed="${s===sym}">${SN[s]}</button>`).join("");
   const RG=[["近 1 年",365],["近 3 年",1095],["全部",0]];let rg=el.clientWidth<560?0:1;
   $("#ranges").innerHTML=RG.map((r,k)=>`<button data-k="${k}" aria-pressed="${k===rg}">${r[0]}</button>`).join("");
@@ -311,8 +311,8 @@ function gsView(g,SS){
 /* 博弈態資產：觸發條件都看 S&P 500 的 VIX、P/C、ADX；換資產只換價格。缺值沿用前一日收盤。 */
 function gsAssets(SS){
   const S=SS.s,N=S.length,A={spx:{name:"S&P 500",short:"S&P 500",o:S.map(r=>r[3]==null?[r[1],r[1],r[1],r[1]]:[r[3],r[4],r[5],r[1]]),vol:true}};
-  if(SS.nq) A.nq={name:"納指 100",short:"納指 100",o:SS.nq};
-  if(SS.gc) A.gc={name:"黃金期貨",short:"黃金",o:SS.gc};
+  if(SS.nq) A.nq={name:"NAS100",short:"NAS100",o:SS.nq};
+  if(SS.gc) A.gc={name:"GOLD",short:"GOLD",o:SS.gc};
   for(const k in A){let last=null;A[k].c=A[k].o.map(x=>{if(x) last=x[3];return last})}
   return A;
 }
@@ -405,6 +405,7 @@ function gsChart(S,on,vis,EPU,AS){
   setRange();
   $("#gsrange").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;rg=+b.dataset.k;
     $("#gsrange").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));setRange()});
+  FULL($(".gschart"),{range:()=>kc.timeScale().getVisibleLogicalRange(),setRange:r=>kc.timeScale().setVisibleLogicalRange(r)});
   return {refresh(){bands.forEach(b=>b.req&&b.req());marks()},
     setAsset(k){const r=kc.timeScale().getVisibleLogicalRange();asset=k;cs.setData(candles(k));marks();vs.applyOptions({visible:!!AS[k].vol});
       if(r) kc.timeScale().setVisibleLogicalRange(r);show(N-1)}};

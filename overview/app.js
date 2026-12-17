@@ -67,8 +67,8 @@ function render(){
   const dl=LH&&LH.score?alignMap(LH.score):new Array(N).fill(null);
   const sp=H&&H.spread?alignMap(H.spread):new Array(N).fill(null);
   const AS={spx:{name:"S&P 500",short:"S&P 500",o:S.map(r=>r[3]==null?[r[1],r[1],r[1],r[1]]:[r[3],r[4],r[5],r[1]])}};
-  if(G.nq) AS.nq={name:"納指 100",short:"納指 100",o:G.nq};
-  if(G.gc) AS.gc={name:"黃金期貨",short:"黃金",o:G.gc};
+  if(G.nq) AS.nq={name:"NAS100",short:"NAS100",o:G.nq};
+  if(G.gc) AS.gc={name:"GOLD",short:"GOLD",o:G.gc};
   for(const k in AS){let last=null;AS[k].c=AS[k].o.map(x=>{if(x) last=x[3];return last})}
   let asset="spx";
 
@@ -180,13 +180,14 @@ function render(){
     $("#range").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));setRange()});
 
   /* 手機一次只放一個副圖，跟 K 線同屏才對得到 */
-  let pane="sp";
-  const setPane=k=>{pane=k;PANES.forEach((p,n)=>{const on=!mob||p.id===k;$("#gp-"+p.id).classList.toggle("off",!on);charts[n+1].applyOptions({timeScale:{visible:mob?on:n===PANES.length-1}})});
+  let pane="sp",full=false;
+  const setPane=k=>{pane=k;PANES.forEach((p,n)=>{const one=mob&&!full,on=!one||p.id===k;$("#gp-"+p.id).classList.toggle("off",!on);charts[n+1].applyOptions({timeScale:{visible:one?on:n===PANES.length-1}})});
     $("#pane").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===k));
     requestAnimationFrame(()=>{const r=kc.timeScale().getVisibleLogicalRange();if(r) charts.forEach(c=>c!==kc&&c.timeScale().setVisibleLogicalRange(r))})};
   $("#pane").innerHTML=PANES.map(p=>`<button data-k="${p.id}">${p.short}</button>`).join("");
   $("#pane").addEventListener("click",e=>{const b=e.target.closest("button");if(b) setPane(b.dataset.k)});
   if(mob) setPane(pane);
+  FULL($(".ovchart"),{seg:$("#asset"),range:()=>kc.timeScale().getVisibleLogicalRange(),setRange:r=>kc.timeScale().setVisibleLogicalRange(r),change:v=>{full=v;if(mob) setPane(pane)}});
 
   $("#lg").innerHTML=[1,2,3].map(k=>`<span><i style="background:${GCOL[k]}2e;box-shadow:inset 0 -3px 0 ${GCOL[k]}99"></i>${GN[k]}${Q("l-gs"+k)}</span>`).join("")
     +[["crunch","錢荒",C.red],["refill","補水",C.blue],["recover","修復",C.green]].map(([k,n,c])=>`<span><i style="background:${c}"></i>${n}${Q("l-"+k)}</span>`).join("")

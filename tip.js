@@ -70,7 +70,7 @@ const MP={
 function money(ph,rule,eps){
   const m=MP[ph];if(!m) return "";
   const med=a=>{const b=a.filter(x=>x!=null).sort((x,y)=>x-y),n=b.length;return n?(n%2?b[n>>1]:(b[n/2-1]+b[n/2])/2):null};
-  const A=[["GC","黃金期貨"],["ES","S&amp;P 500 期貨"],["NQ","納指 100 期貨"]];
+  const A=[["GC","GOLD 期貨"],["ES","S&amp;P 500 期貨"],["NQ","NAS100 期貨"]];
   const S=(eps||[]).filter(e=>e.stats&&!e.live),dir=v=>Math.abs(v)<.5?"持平":v<0?'<b class="dn">偏跌</b>':'<b class="up">偏漲</b>';   // 進行中的這次不算進中位數
   const col=k=>A.map(([s])=>med(S.map(e=>e.stats[s]&&e.stats[s][k])));
   let tb="",read=[];
