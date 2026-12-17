@@ -1,7 +1,7 @@
 (function(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",ink:"#0f1114",mute:"#5c6570",line:"#e4e7eb",line2:"#cdd2d8"};
+const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",ink:"#0f1114",mute:"#4a525c",line:"#e4e7eb",line2:"#cdd2d8"};
 const BC=["#00875a","#946000","#c2410c","#e30613"];const TK=["#00875a59","#d6960061","#c2410c59","#e3061359"];           // 指數四區顏色：低／中／偏高／高
 const PH=[null,{n:"沒有恐慌事件",c:C.ink},{n:"恐慌中",c:C.red},{n:"恐慌消退",c:C.blue}];
 function fmt(v,d,sign){
@@ -80,7 +80,7 @@ function render(D){
       ${s.score===null?"":`<div class="ptr" style="left:${P(s.score)}%;top:-6px"></div>`}
       <div class="ticks">${[[0,"0"],[40,"40"],[60,"60"],[75,"75"]].map(x=>`<span style="left:${x[0]}%">${x[1]}</span>`).join("")}</div>
     </div>
-    <ul class="comps">${comps.map(c=>`<li><span>${c[0]}<small style="display:block;font:500 13px var(--mono2);color:var(--mute)">${c[2]}</small></span><i><u style="width:${c[1]===null?0:P(c[1])}%"></u></i><b>${c[1]===null?"—":fmt(c[1],0)}</b></li>`).join("")}</ul>
+    <ul class="comps">${comps.map(c=>`<li><span>${c[0]}<small style="display:block;font:var(--w-text) var(--t-note) var(--mono2);color:var(--mute)">${c[2]}</small></span><i><u style="width:${c[1]===null?0:P(c[1])}%"></u></i><b>${c[1]===null?"—":fmt(c[1],0)}</b></li>`).join("")}</ul>
 `;
 
   /* 階段卡 */
@@ -103,7 +103,7 @@ function render(D){
 
   /* 校準表 */
   $("#calr").textContent=`${md(cal.from)} → ${md(cal.to)}${cal.stale?"（沿用上次）":""}`;
-  $("#cal").innerHTML=cal.bins.map((b,k)=>`<tr class="${k===bi?"curbin":""}"><td><span class="bn"><i style="background:${BC[k]}"></i>${esc(b.name)}　<small style="font:600 14px var(--sans);color:var(--mute)">${b.lo}–${Math.min(b.hi,100)}</small></span></td><td>${fmt(b.share,1)}%</td><td>${fmt(b.d5,1)}%</td><td>${fmt(b.d10,1)}%</td></tr>`).join("")
+  $("#cal").innerHTML=cal.bins.map((b,k)=>`<tr class="${k===bi?"curbin":""}"><td><span class="bn"><i style="background:${BC[k]}"></i>${esc(b.name)}　<small style="font:var(--w-text) var(--t-note) var(--sans);color:var(--mute)">${b.lo}–${Math.min(b.hi,100)}</small></span></td><td>${fmt(b.share,1)}%</td><td>${fmt(b.d5,1)}%</td><td>${fmt(b.d10,1)}%</td></tr>`).join("")
     +`<tr><td><span class="bn" style="color:var(--mute)">全期平均</span></td><td>100%</td><td>${fmt(cal.base.d5,1)}%</td><td>${fmt(cal.base.d10,1)}%</td></tr>`;
   const all=cal.periods[0].auc;
   $("#calnote").innerHTML="";
@@ -178,7 +178,7 @@ function chart(D){
   $("#legend").innerHTML=`<span><i style="background:rgba(227,6,19,.3)"></i>恐慌中</span><span><i style="background:rgba(11,95,214,.3)"></i>恐慌消退</span><span>下方柱＝共識崩塌指數</span>${B.map((b,k)=>`<span style="white-space:nowrap"><i style="background:${BC[k]}"></i>${b[2]}</span>`).join("")}`;
   if(!LW||!H||!H.px.SPX){el.innerHTML='<p style="color:var(--mute);padding:20px">圖表資料載入失敗</p>';return}
   const chart=LW.createChart(el,{autoSize:true,
-    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:13},
+    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14},
     grid:{vertLines:{color:"rgba(15,17,20,.05)"},horzLines:{color:"rgba(15,17,20,.05)"}},
     rightPriceScale:{borderColor:"rgba(15,17,20,.2)",scaleMargins:{top:.06,bottom:.3}},
     timeScale:{borderColor:"rgba(15,17,20,.2)",rightOffset:6,minBarSpacing:.3},
@@ -331,7 +331,7 @@ function gsChart(S,on,vis,EPU,AS){
   ];
   el.innerHTML=`<div class="gp k" id="gp-k"></div>`+PANES.map(p=>`<div class="gp" id="gp-${p.id}"><div class="pl" id="pl-${p.id}"></div></div>`).join("");
   const base=last=>({autoSize:true,
-    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:12,attributionLogo:false},
+    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14,attributionLogo:false},
     grid:{vertLines:{color:"rgba(15,17,20,.04)"},horzLines:{color:"rgba(15,17,20,.045)"}},
     rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72},
     timeScale:{visible:last,borderColor:"rgba(15,17,20,.2)",rightOffset:4,minBarSpacing:.05},
@@ -414,8 +414,8 @@ function gsOverlay(P,M,base,sel,on,S,an){
   const X=t=>L+(W-L-R)*t/H,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
   const pl=a=>a.map((v,t)=>v===null?"":`${X(t).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).join(" ");
   const ks=sel?[sel]:[1,2,3];
-  const grid=[-.1,-.05,0,.05,.1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="13" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${v*100}%</text>`).join("");
-  const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="13" text-anchor="middle" fill="${C.mute}">${t}</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
+  const grid=[-.1,-.05,0,.05,.1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${v*100}%</text>`).join("");
+  const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="middle" fill="${C.mute}">${t}</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
   const thin=sel?P[sel].map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${GCOL[sel]}" stroke-opacity=".22" stroke-width="1.2"/>`).join(""):"";
   el.innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="觸發後走勢">${grid}${xa}${thin}
     <polyline points="${pl(base)}" fill="none" stroke="${C.mute}" stroke-width="2" stroke-dasharray="5 5"/>
@@ -436,7 +436,7 @@ function gsBars(T,an){
     const P=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100)),z=P(0),bv=B[h][k];
     return `<div class="gbh">${name}<small>全期 ${f(bv)}</small></div>`+G.map(x=>{const v=x[h][k];
       const a=v==null?z:Math.min(P(v),z),w=v==null?0:Math.abs(P(v)-z);
-      return `<div class="gbar"><span>${esc(x.name)} <small style="color:var(--dim);font-weight:600">${x[h].n}</small></span><i><u style="left:${a}%;width:${Math.max(w,.6)}%;background:${GCOL[x.k]}"></u><em style="left:${P(bv)}%"></em></i><b style="color:${GCOL[x.k]}">${f(v)}</b></div>`}).join("");
+      return `<div class="gbar"><span>${esc(x.name)} <small style="color:var(--dim);font-weight:var(--w-text)">${x[h].n}</small></span><i><u style="left:${a}%;width:${Math.max(w,.6)}%;background:${GCOL[x.k]}"></u><em style="left:${P(bv)}%"></em></i><b style="color:${GCOL[x.k]}">${f(v)}</b></div>`}).join("");
   }).join("");
 }
 try{render(window.RADAR)}catch(e){console.error(e);document.querySelector("#errs").innerHTML='<div class="stale">頁面渲染失敗：'+esc(e.message)+'</div>'}

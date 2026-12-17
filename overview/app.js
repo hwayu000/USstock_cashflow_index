@@ -3,7 +3,7 @@
    顏色分工：背景色帶只給博弈態（三組）；錢荒用柱色、三個指數用線色分區，彼此不共用背景，避免撞色。 */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",amber:"#d69600",ink:"#0f1114",mute:"#5c6570"};
+const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",amber:"#d69600",ink:"#0f1114",mute:"#4a525c"};
 const BC=["#00875a","#946000","#c2410c","#e30613"],BN=["低","中","偏高","高"];
 const zone=v=>v==null?null:v<40?0:v<60?1:v<75?2:3;
 const GCOL={1:C.red,2:"#5c6570",3:C.blue},GN={1:"臨界時刻",2:"峰值過後",3:"深水靜默"};
@@ -109,7 +109,7 @@ function render(){
   ];
   el.innerHTML=`<div class="gp k" id="gp-k"></div>`+PANES.map(p=>`<div class="gp" id="gp-${p.id}"><div class="pl" id="pl-${p.id}"></div></div>`).join("");
   const base=(last,logo)=>({autoSize:true,
-    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:12,attributionLogo:!!logo},
+    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14,attributionLogo:!!logo},
     grid:{vertLines:{color:"rgba(15,17,20,.04)"},horzLines:{color:"rgba(15,17,20,.045)"}},
     rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.16,bottom:.08}},
     timeScale:{visible:last,borderColor:"rgba(15,17,20,.2)",rightOffset:4,minBarSpacing:.05},

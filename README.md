@@ -22,6 +22,9 @@
 
 圖表使用 [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/)。
 
+## 字級
+字級與字重統一定義在 `type.css`，其他檔案只取用變數；`scripts/typecheck.py` 會在推送時檢查。
+
 ## 本機預覽
 ```
 py scripts/update.py

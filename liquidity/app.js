@@ -1,7 +1,7 @@
 (function(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const C={red:"#e30613",yellow:"#946000",green:"#00875a",gray:"#a3aab3",cyan:"#e30613",ink:"#0f1114",mute:"#5c6570"};
+const C={red:"#e30613",yellow:"#946000",green:"#00875a",gray:"#a3aab3",cyan:"#e30613",ink:"#0f1114",mute:"#4a525c"};
 const PH={normal:{n:"平常",c:"#3b424b"},crunch:{n:"錢荒",c:"#e30613"},refill:{n:"補水",c:"#0b5fd6"},recover:{n:"修復",c:"#00875a"}};
 const PHN=["normal","crunch","refill","recover"];
 function fmt(v,d,sign){
@@ -154,7 +154,7 @@ function hist(H,D){
   const el=$("#tv");
   const chart=LW.createChart(el,{
     autoSize:true,
-    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:13},
+    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14},
     grid:{vertLines:{color:"rgba(15,17,20,.05)"},horzLines:{color:"rgba(15,17,20,.05)"}},
     rightPriceScale:{borderColor:"rgba(15,17,20,.2)",scaleMargins:{top:.1,bottom:.24}},
     timeScale:{borderColor:"rgba(15,17,20,.2)",rightOffset:8,minBarSpacing:.3},
@@ -341,7 +341,7 @@ function hist(H,D){
       return `<tr data-k="${e.key}" class="${e.live?"nowrow":""} ${sel===e.key?"sel":""}" tabindex="0">
         <td><span class="nm" style="${e.live?"color:var(--acc)":""}">${esc(e.name)}</span><span class="dt">${rng}</span></td>
         <td><span class="ph">${dots}</span></td>
-        <td class="num">${fmt(e.peak,0,1)}<span class="na" style="font-size:14px"> bp</span></td>
+        <td class="num">${fmt(e.peak,0,1)}<span class="na" style="font-size:var(--t-note)"> bp</span></td>
         <td>${pct(s.during)}</td><td>${pct(s.dd)}</td><td>${e.live?`<span class="na">${livePhase==="recover"?"未滿":"進行中"}</span>`:pct(s.after)}</td></tr>`;
     }).join("");
   }
@@ -364,8 +364,8 @@ function hist(H,D){
     lo=Math.floor(lo/10)*10;hi=Math.ceil(hi/10)*10;
     const X=k=>L+(W-L-R)*(k+PRE)/(PRE+POST),Y=v=>T+(Hh-T-B)*(1-(v-lo)/(hi-lo));
     let g="";
-    for(let v=lo;v<=hi;v+=10) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(15,17,20,${v===0?.35:.07})"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" fill="${C.mute}" font-size="12" font-family="Archivo">${v>0?"+":""}${v}%</text>`;
-    [0,20,40,60,80,100,120].forEach(k=>g+=`<text x="${X(k)}" y="${Hh-8}" text-anchor="middle" fill="${C.mute}" font-size="12" font-family="Archivo">${k===0?"起點":k+"日"}</text>`);
+    for(let v=lo;v<=hi;v+=10) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(15,17,20,${v===0?.35:.07})"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" fill="${C.mute}" font-size="14" font-family="Archivo">${v>0?"+":""}${v}%</text>`;
+    [0,20,40,60,80,100,120].forEach(k=>g+=`<text x="${X(k)}" y="${Hh-8}" text-anchor="middle" fill="${C.mute}" font-size="14" font-family="Archivo">${k===0?"起點":k+"日"}</text>`);
     g+=`<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${Hh-B}" stroke="${C.red}" stroke-opacity=".6" stroke-dasharray="3 4"/>`;
     const focusKey=hl||sel;
     const order=[...lines].sort((a,b)=>(a.e.live?2:a.e.key===focusKey?1:0)-(b.e.live?2:b.e.key===focusKey?1:0));
@@ -375,7 +375,7 @@ function hist(H,D){
       const col=live?C.cyan:on?C.ink:"rgba(15,17,20,.2)";
       g+=`<path d="${path(l.pts)}" fill="none" stroke="${col}" stroke-width="${live?2.6:on?2.2:1.2}" stroke-linejoin="round"/>`;
       const lp=l.pts[l.pts.length-1];
-      if(live||on) g+=`<circle cx="${X(lp[0])}" cy="${Y(lp[1])}" r="4.5" fill="${col}"/><text x="${Math.min(X(lp[0])+8,W-R-60)}" y="${Y(lp[1])-8}" fill="${col}" font-size="13" font-weight="600" font-family="Noto Sans TC">${esc(live?"本次 第"+(lp[0])+"日":l.e.name)}</text>`;
+      if(live||on) g+=`<circle cx="${X(lp[0])}" cy="${Y(lp[1])}" r="4.5" fill="${col}"/><text x="${Math.min(X(lp[0])+8,W-R-60)}" y="${Y(lp[1])-8}" fill="${col}" font-size="14" font-weight="500" font-family="Noto Sans TC">${esc(live?"本次 第"+(lp[0])+"日":l.e.name)}</text>`;
     });
     $("#ov").innerHTML=`<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="各次錢荒對齊疊圖">${g}</svg>`;
     $("#ovt").innerHTML=`${symShort[sym]}期貨各次錢荒疊圖`;

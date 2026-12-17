@@ -1,0 +1,12 @@
+name: typography-check
+on:
+  push:
+    paths: ["**.html", "**.css", "*.js", "*/*.js", "scripts/typecheck.py"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/typecheck.py

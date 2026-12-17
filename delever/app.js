@@ -1,7 +1,7 @@
 (function(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",amber:"#946000",ink:"#0f1114",mute:"#5c6570",line:"#e4e7eb",line2:"#cdd2d8"};
+const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",amber:"#946000",ink:"#0f1114",mute:"#4a525c",line:"#e4e7eb",line2:"#cdd2d8"};
 const BC=["#00875a","#946000","#c2410c","#e30613"];const TK=["#00875a59","#d6960061","#c2410c59","#e3061359"];           // 低／中／偏高／高
 function fmt(v,d,sign){
   if(v===null||v===undefined||isNaN(v)) return "—";
@@ -78,7 +78,7 @@ function render(D){
       <div class="ptr" style="left:${P(s.score)}%;top:-6px"></div>
       <div class="ticks">${[[0,"0"],[40,"40"],[60,"60"],[75,"75"]].map(x=>`<span style="left:${x[0]}%">${x[1]}</span>`).join("")}</div>
     </div>
-    <ul class="comps">${comps.map(c=>`<li><span>${c[0]}<small style="display:block;font:500 13px var(--mono2);color:var(--mute)">${c[2]}</small></span><i><u style="width:${P(c[1])}%"></u></i><b>${fmt(c[1],0)}</b></li>`).join("")}</ul>`;
+    <ul class="comps">${comps.map(c=>`<li><span>${c[0]}<small style="display:block;font:var(--w-text) var(--t-note) var(--mono2);color:var(--mute)">${c[2]}</small></span><i><u style="width:${P(c[1])}%"></u></i><b>${fmt(c[1],0)}</b></li>`).join("")}</ul>`;
 
   /* 三群人：誰正在縮部位 */
   const cp=D.capex,c0=cp[cp.length-1],c1=cp[cp.length-2],on=id=>D.alerts.find(a=>a.id===id).on;
@@ -92,7 +92,7 @@ function render(D){
   /* 校準表 */
   const per=cal.periods[0],a=per.auc;
   $("#calr").textContent=`${md(per.from)} → ${md(D.asof)}`;
-  $("#cal").innerHTML=cal.bins.map((b,k)=>`<tr class="${k===bi?"curbin":""}"><td><span class="bn"><i style="background:${BC[k]}"></i>${esc(b.name)}　<small style="font:600 14px var(--sans);color:var(--mute)">${b.lo}–${Math.min(b.hi,100)}</small></span></td><td>${fmt(b.share,1)}%</td><td>${fmt(b.d5,1)}%</td><td>${fmt(b.d10,1)}%</td><td>${fmt(b.d10q,1)}%</td></tr>`).join("")
+  $("#cal").innerHTML=cal.bins.map((b,k)=>`<tr class="${k===bi?"curbin":""}"><td><span class="bn"><i style="background:${BC[k]}"></i>${esc(b.name)}　<small style="font:var(--w-text) var(--t-note) var(--sans);color:var(--mute)">${b.lo}–${Math.min(b.hi,100)}</small></span></td><td>${fmt(b.share,1)}%</td><td>${fmt(b.d5,1)}%</td><td>${fmt(b.d10,1)}%</td><td>${fmt(b.d10q,1)}%</td></tr>`).join("")
     +`<tr><td><span class="bn" style="color:var(--mute)">全期平均</span></td><td>100%</td><td>${fmt(cal.base.d5,1)}%</td><td>${fmt(cal.base.d10,1)}%</td><td>${fmt(cal.base.d10q,1)}%</td></tr>`;
   $("#calnote").innerHTML=`高區的 10% 回撤集中在 <b>${cal.eps}</b> 段行情，樣本少。`;
   zoneView(cal,bi,per.from);
@@ -124,13 +124,13 @@ function render(D){
 
 /* 資本支出：柱＝單季合計，柱頂數字＝季增率 */
 function capChart(S){
-  const el=$("#cap"),W=Math.max(290,el.clientWidth||700),sm=W<520,X=sm?S.slice(-8):S,H=sm?270:320,T=34,Bt=H-34,n=X.length,g=sm?6:12,bw=(W-g*(n-1))/n,mx=Math.max(...X.map(x=>x.v)),Y=v=>(Bt-T)*v/mx;
+  const el=$("#cap"),W=Math.max(290,el.clientWidth||700),sm=W<520,X=sm?S.slice(-6):S,H=sm?270:320,T=34,Bt=H-34,n=X.length,g=sm?6:12,bw=(W-g*(n-1))/n,mx=Math.max(...X.map(x=>x.v)),Y=v=>(Bt-T)*v/mx;
   const lab=q=>{const [y,m]=q.split("-");return sm?(m==="03"?`${y.slice(2)}Q1`:`Q${m/3}`):`${y.slice(2)} Q${m/3}`};
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="四大雲端單季資本支出與季增率">${X.map((x,i)=>{const h=Y(x.v),l=i*(bw+g),k=i===n-1;
     return `<rect x="${l.toFixed(1)}" y="${(Bt-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="${k?C.ink:"#c3c9d1"}"/>
-      <text x="${(l+bw/2).toFixed(1)}" y="${(Bt-h-9).toFixed(1)}" text-anchor="middle" font-size="${sm?13:15}" font-weight="800" fill="${x.g<0?C.red:k?C.ink:C.mute}" font-family="Archivo">${fmt(x.g,0,1)}%</text>
-      ${h>40?`<text x="${(l+bw/2).toFixed(1)}" y="${Bt-12}" text-anchor="middle" font-size="${sm?11:16}" font-weight="700" fill="${k?"#fff":C.ink}" font-family="Archivo">${fmt(x.v*10,0)}</text>`:""}
-      <text x="${(l+bw/2).toFixed(1)}" y="${H-10}" text-anchor="middle" font-size="${sm?13:14}" font-weight="600" fill="${C.mute}">${lab(x.q)}</text>`}).join("")}</svg>`;
+      <text x="${(l+bw/2).toFixed(1)}" y="${(Bt-h-9).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="400" fill="${x.g<0?C.red:k?C.ink:C.mute}" font-family="Archivo">${fmt(x.g,0,1)}%</text>
+      ${h>40?`<text x="${(l+bw/2).toFixed(1)}" y="${Bt-12}" text-anchor="middle" font-size="14" font-weight="500" fill="${k?"#fff":C.ink}" font-family="Archivo">${fmt(x.v*10,0)}</text>`:""}
+      <text x="${(l+bw/2).toFixed(1)}" y="${H-10}" text-anchor="middle" font-size="14" font-weight="400" fill="${C.mute}">${lab(x.q)}</text>`}).join("")}</svg>`;
 }
 
 /* ═════ 指數歷史圖 ═════ */
@@ -139,7 +139,7 @@ function chart(D){
   $("#legend").innerHTML=`<span>上方線＝S&amp;P 500</span><span>下方柱＝去槓桿指數</span>${B.map((b,k)=>`<span style="white-space:nowrap"><i style="background:${BC[k]}"></i>${b[2]}</span>`).join("")}`;
   if(!LW||!H){el.innerHTML='<p style="color:var(--mute);padding:20px">圖表資料載入失敗</p>';return}
   const ch=LW.createChart(el,{autoSize:true,
-    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:13},
+    layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14},
     grid:{vertLines:{color:"rgba(15,17,20,.05)"},horzLines:{color:"rgba(15,17,20,.05)"}},
     rightPriceScale:{borderColor:"rgba(15,17,20,.2)",scaleMargins:{top:.06,bottom:.3}},
     timeScale:{borderColor:"rgba(15,17,20,.2)",rightOffset:6,minBarSpacing:.3},
@@ -187,8 +187,8 @@ function zoneView(cal,cur,from){
     const X=t=>L+(W-L-R)*t/HZ,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
     const pl=(P,j)=>P.map((v,t)=>v[j]==null?"":`${X(t).toFixed(1)},${Y(v[j]).toFixed(1)}`).filter(Boolean).join(" ");
     const ks=sel>=0?[sel]:[0,1,2,3];
-    const grid=[-.1,-.05,0,.05,.1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="13" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${Math.round(v*100)}%</text>`).join("");
-    const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="13" text-anchor="middle" fill="${C.mute}">${t}</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
+    const grid=[-.1,-.05,0,.05,.1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${Math.round(v*100)}%</text>`).join("");
+    const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="middle" fill="${C.mute}">${t}</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
     const band=sel>=0?`<polygon points="${PS[sel].map((v,t)=>`${X(t).toFixed(1)},${Y(v[2]).toFixed(1)}`).join(" ")} ${PS[sel].map((v,t)=>`${X(t).toFixed(1)},${Y(v[0]).toFixed(1)}`).reverse().join(" ")}" fill="#0f1114" fill-opacity=".07"/>`:"";
     el.innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="各區之後走勢">${grid}${xa}${band}
       <polyline points="${pl(PB,1)}" fill="none" stroke="${C.mute}" stroke-width="2" stroke-dasharray="5 5"/>
