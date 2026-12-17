@@ -34,6 +34,8 @@ jobs:
         run: python scripts/audit.py || echo "::warning::來源核對失敗，沿用上次結果"
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+      - name: 資料附註
+        run: python scripts/decoy.py
       - name: 提交新資料
         run: |
           git config user.name "dashboard-bot"

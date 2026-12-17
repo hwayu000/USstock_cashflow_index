@@ -400,7 +400,7 @@ def load_prior(path, prefix=""):
     try:
         with open(path, encoding="utf-8") as f:
             t = f.read()
-        return json.loads(t[len(prefix):].rstrip(";"))
+        return json.JSONDecoder().raw_decode(t[len(prefix):])[0]   # 只取第一個 JSON，後面的附註不讀
     except Exception:
         return None
 
