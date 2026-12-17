@@ -21,9 +21,12 @@ function gauge(i,d,ticks){
   const tk=(ticks||g.ticks||g.zones.slice(1).map(z=>[z[0],fmt(z[0],d)])).map(t=>`<span style="left:${P(t[0]).toFixed(2)}%">${esc(t[1])}</span>`).join("");
   return `<div class="gauge">${i.value===null?"":`<div class="ptr" style="left:${P(i.value).toFixed(2)}%"></div>`}<div class="track">${segs}</div><div class="ticks">${tk}</div></div>`;
 }
+const tall=(el,h)=>el.closest(".full")?Math.max(200,el.clientHeight):h;   // 全螢幕時圖高跟著卡片
+const SPK={};
 function spark(id,S,lines,lv,unit,d,capL,mul){
   if(!S||S.length<2) return "";
   mul=mul||1;if(mul!==1) S=S.map(x=>[x[0],x[1]*mul]);
+  SPK[id]={S,d,lines,cap:({spread:"隔夜資金利差　",gld:"GLD 收盤　"}[id]||"")+capL,unit};
   const W=400,H=120,P=6,vals=S.map(x=>x[1]);
   let lo=Math.min(...vals),hi=Math.max(...vals);const span=(hi-lo)||1;
   lines=(lines||[]).filter(t=>t[0]>lo-span*.6&&t[0]<hi+span*.6);
@@ -42,7 +45,7 @@ function spark(id,S,lines,lv,unit,d,capL,mul){
     <polygon points="${X(0).toFixed(1)},${H} ${pts} ${X(S.length-1).toFixed(1)},${H}" fill="url(#${gid})"/>
     <polyline points="${pts}" fill="none" stroke="${C.ink}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
     <line class="cur" x1="0" x2="0" y1="0" y2="${H}" stroke="${C.cyan}" stroke-width="1" opacity="0" vector-effect="non-scaling-stroke"/>
-    <circle cx="${X(S.length-1).toFixed(1)}" cy="${Y(L[1]).toFixed(1)}" r="5" fill="${C[lv]||C.mute}" stroke="#ffffff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${lb}</div>
+    <path d="M${X(S.length-1).toFixed(1)} ${Y(L[1]).toFixed(1)}h.01" stroke="${C[lv]||C.mute}" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>${lb}</div>
     <div class="cap"><span class="tipL">${esc(capL)}</span><span>最新 <b>${fmt(L[1],d)}</b> ${esc(unit)}</span></div></div>`;
 }
 const light=(lv,name,v,sub,k)=>`<li><i class="${lv}"></i><span>${esc(name)}${sub?`<small>${esc(sub)}</small>`:""}</span>${k?`<button type="button" class="tipq" data-ind="${k}" aria-label="${esc(name)}說明">?</button>`:""}<b>${v}</b></li>`;
@@ -80,8 +83,8 @@ function render(D){
     <h3>資金${dt(sp)}</h3>
     <div class="ans"><span class="word ${sp.level}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
     <div class="main"><span>隔夜資金利差</span><b class="num">${fmt(sp.value,1,1)}<small>bp</small></b></div>
-    ${gauge(sp,0,[[0,"0"],[5,"5"]])}
-    ${spark("spread",sp.series,[[0,"0",C.green],[5,"5",C.red]],sp.level,"bp",1,"近 90 日")}
+    ${gauge(sp,0,[[0,"0bp"],[5,"5bp"]])}
+    ${spark("spread",sp.series,[[0,"0 bp",C.green],[5,"5 bp",C.red]],sp.level,"bp",1,"近 90 日")}
     <ul class="lights">
       ${light(by.tail.level,"最急借款人多付",fmt(by.tail.value,1,1)+" bp","","tail")}
       ${light(by.reserves.level,"銀行準備金",fmt(by.reserves.value,2)+" 兆","","reserves")}
@@ -93,7 +96,7 @@ function render(D){
     <div class="ans"><span class="word ${rm.level}">${q2[0]}</span><span class="why">${q2[1]}</span></div>
     <div class="main"><span>聯儲四週淨買債</span><b class="num">${fmt((rm.value||0)*10,0,1)}<small>億美元</small></b></div>
     ${gauge(rm,0,[[2,"20億"],[20,"200億"]])}
-    ${spark("tga",tga.series,[[tga.yearend*10,fmt(tga.yearend*10,0),C.mute]],tga.level,"億美元",0,"財政部帳戶餘額（TGA）",10)}
+    ${spark("tga",tga.series,[[tga.yearend*10,fmt(tga.yearend*10,0)+" 億",C.mute]],tga.level,"億美元",0,"財政部帳戶餘額（TGA）",10)}
     <ul class="lights">
       ${light("gray","財政部假設的年底餘額",fmt(tga.yearend*10,0)+" 億")}
       ${light(by.tga.level,"財政部帳戶四週變化",fmt((by.tga.value||0)*10,0,1)+" 億","","tga")}
@@ -122,6 +125,7 @@ function render(D){
       tl.textContent=Sx[k][0]+"　"+fmt(Sx[k][1]*mul,d)+" "+u;
     });
     svg.addEventListener("pointerleave",()=>{cur.setAttribute("opacity","0");tl.textContent=def});
+    if(window.FULL&&FULL.spark) FULL.spark(c.closest(".sig"),SPK[id]);
   });
 
   const ST=window.BORROW&&(BORROW.alerts||[]).find(a=>a.id==="settle");if(ST&&!D.alerts.some(a=>a.id==="settle")) D.alerts=[...D.alerts,ST];   // 國債結算日與日曆同頁
@@ -171,7 +175,7 @@ function hist(H,D){
 
   const hist=chart.addHistogramSeries({priceScaleId:"sp",priceLineVisible:false,lastValueVisible:false,base:0,
     priceFormat:{type:"custom",minMove:1,formatter:v=>Math.round(v)+"bp"}});
-  chart.priceScale("sp").applyOptions({scaleMargins:{top:.82,bottom:0},visible:false});
+  chart.priceScale("sp").applyOptions({scaleMargins:{top:.82,bottom:.025},visible:false});
   const CAP=40;
   // 窄螢幕改週線：日線 2000 多根塞不進手機寬度
   const WEEK=el.clientWidth/((H.px.NQ||[]).length||1)<.45;
@@ -231,6 +235,7 @@ function hist(H,D){
     }
   }
   const bands=new Bands();candle.attachPrimitive(bands);
+  if(window.FULL&&FULL.bars) FULL.bars(chart,candle,hist,el,.82,[[0],[CAP,CAP+"+"],[20],[-15,"≤-15"]],"bp",t=>bands.draw(t));
 
   function bandItems(){
     const out=[];let row=0,lastEnd="";
@@ -269,11 +274,12 @@ function hist(H,D){
       this.items.forEach(b=>{
         const x=this.x(b.from,-1);if(x===null) return;
         const PW=this.chart.timeScale().width()*hr,fs=13*vr;ctx.font=`600 ${fs}px "Noto Sans TC", sans-serif`;
-        const tw=ctx.measureText(b.label).width,pad=6*hr,wd=tw+pad*2,x0=Math.min(Math.round(x*hr),Math.round(PW-wd));
+        const tw=ctx.measureText(b.label).width,pad=6*hr,wd=tw+pad*2,x0=Math.min(Math.round(x*hr),Math.round(PW-wd-6*hr));
         let row=0;while(placed.some(p=>p.row===row&&x0<p.x1+4*hr&&x0+wd>p.x0)) row++;
         placed.push({row,x0,x1:x0+wd});
         const y=(10+row*24)*vr;
         ctx.fillStyle=b.sel?"#0f1114":"rgba(255,255,255,.92)";ctx.fillRect(x0,y,wd,fs+8*vr);
+        if(!b.sel&&el.closest(".full")){ctx.strokeStyle="rgba(15,17,20,.16)";ctx.lineWidth=Math.max(1,Math.round(hr));ctx.strokeRect(x0+.5,y+.5,wd,fs+8*vr)}
         ctx.fillStyle=PH.crunch.c;ctx.fillRect(x0,y,2*hr,fs+8*vr);
         ctx.fillStyle=b.sel?"#ffffff":"#0f1114";ctx.textBaseline="top";ctx.fillText(b.label,x0+pad,y+4*vr);
       });
@@ -288,7 +294,7 @@ function hist(H,D){
     // 色帶定位用「K 線＋利差柱」的完整時間軸（兩者交易日不完全相同）
     bands.dates=[...new Set([...rows.map(r=>r[0]),...spRows.map(r=>r[0])])].sort();
     bands.set(bandItems());
-    candle.applyOptions({priceFormat:{type:"price",precision:k==="GC"?1:2,minMove:k==="GC"?.1:.25}});
+    if(window.FULL&&FULL.axis) FULL.axis(candle,el,()=>rows[rows.length-1][4],.82);
     document.querySelectorAll("#symtab button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===k));
     table();overlay();legend(null);
   }
@@ -300,10 +306,11 @@ function hist(H,D){
 
   // 事件快捷
   const addDays=(d,n)=>{const t=new Date(d+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
+  const fit=()=>{const t=chart.timeScale();t.fitContent();requestAnimationFrame(()=>{const r=t.getVisibleLogicalRange();if(r) t.setVisibleLogicalRange({from:r.from-(r.to-r.from)*.025,to:r.to})})};   // 左邊留一點，第一個日期才不會被切
   function focus(key){
     sel=key;
     const rows=H.px[sym]||[],last=rows.length?rows[rows.length-1][0]:"";
-    if(key==="all"){chart.timeScale().fitContent()}
+    if(key==="all"){fit()}
     else{
       const e=eps.find(x=>x.key===key);if(!e) return;
       const end=e.live?last:(e.recover||e.refill||e.crunch)[1];
@@ -353,7 +360,7 @@ function hist(H,D){
   // 對齊疊圖：以錢荒前一日收盤 = 0%，X 軸為交易日
   function overlay(hl){
     const rows=H.px[sym]||[],dates=rows.map(r=>r[0]);
-    const PRE=10,POST=120,W=Math.max(300,Math.round($("#ov").clientWidth||520)),Hh=W<420?300:420,L=44,R=14,T=12,B=30;
+    const PRE=10,POST=120,W=Math.max(300,Math.round($("#ov").clientWidth||520)),Hh=tall($("#ov"),W<420?300:420),L=44,R=14,T=12,B=30;
     const lines=eps.map(e=>{
       let i0=dates.findIndex(d=>d>=e.crunch[0]);if(i0<0) return null;i0=Math.max(0,i0-1);
       const base=rows[i0][4],pts=[];
@@ -384,8 +391,9 @@ function hist(H,D){
 
 
   setSym("GC");
-  chart.timeScale().fitContent();
+  fit();
   let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>overlay(),150)});
+  if(window.FULL&&FULL.view){TIP.pick($("#chips"));FULL(el.closest(".chartcard"),{seg:$("#symtab"),range:()=>chart.timeScale().getVisibleLogicalRange(),setRange:r=>chart.timeScale().setVisibleLogicalRange(r),change:v=>candle.priceScale().applyOptions({scaleMargins:{top:v&&WEEK?.2:.1,bottom:.24}})});FULL.view($("#ov").closest(".card"),()=>overlay())}
 }
 
 const D=window.DASH,H=window.HIST;

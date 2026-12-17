@@ -12,6 +12,7 @@ const md=d=>{const p=d.split("-");return `${p[0]}/${+p[1]}/${+p[2]}`};
 const wd=d=>"日一二三四五六"[new Date(d+"T00:00:00Z").getUTCDay()];
 const light=(lv,name,v)=>`<li><i class="${lv}"></i><span>${name}</span><b>${v}</b></li>`;
 function debounce(fn,t){let h;return()=>{clearTimeout(h);h=setTimeout(fn,t)}}
+const tall=(el,h)=>el.closest(".full")?Math.max(200,el.clientHeight):h;   // 全螢幕時圖高跟著卡片
 const bandOf=(v,B)=>v===null||v===undefined?null:B.findIndex(b=>v>=b[0]&&v<b[1]);
 
 function attachHover(wrap,svg,fn){
@@ -30,7 +31,7 @@ function attachHover(wrap,svg,fn){
 const SPK={};
 function spark(id,S,lines,color,d,cap){
   if(!S||S.length<2) return "";
-  SPK[id]={S,d};
+  SPK[id]={S,d,lines,cap};
   const W=400,H=110,P=6,vals=S.map(x=>x[1]);
   let lo=Math.min(...vals),hi=Math.max(...vals);
   lines.forEach(t=>{lo=Math.min(lo,t[0]);hi=Math.max(hi,t[0])});
@@ -45,7 +46,7 @@ function spark(id,S,lines,color,d,cap){
     <polygon points="${X(0).toFixed(1)},${H} ${pts} ${X(S.length-1).toFixed(1)},${H}" fill="url(#g${id})"/>
     <polyline points="${pts}" fill="none" stroke="${C.ink}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
     <line class="cur" x1="0" x2="0" y1="0" y2="${H}" stroke="${C.red}" stroke-width="1" opacity="0" vector-effect="non-scaling-stroke"/>
-    <circle cx="${X(S.length-1).toFixed(1)}" cy="${Y(L[1]).toFixed(1)}" r="5" fill="${color}" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${lb}</div>
+    <path d="M${X(S.length-1).toFixed(1)} ${Y(L[1]).toFixed(1)}h.01" stroke="${color}" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>${lb}</div>
     <div class="cap"><span class="tipL">${esc(cap)}</span><span>最新 <b>${fmt(L[1],d)}</b></span></div></div>`;
 }
 function bindSparks(){
@@ -107,8 +108,10 @@ function render(D){
     +card("03","借款 ÷ 現金","不進指數",fmt(s.ratio,2),C.ink,"越高，跌下來時能補保證金的錢越少",spark("rt",s.ratioS,[],C.ink,2,"近 60 個月"))
     +card("04","波動控制部位","不進指數",fmt(s.vc,0)+"<small>%</small>",C.ink,`10 日變化 <b>${fmt(s.vcd,0,1)}</b> 個百分點`,spark("vc",s.vcS,[],C.ink,0,"近 130 日理論部位（%）"));
   $("#sigs").classList.add("four");bindSparks();
+  if(window.FULL&&FULL.spark) document.querySelectorAll("#sigs .spark").forEach(x=>FULL.spark(x.closest(".sig"),SPK[x.dataset.id]));
 
   capChart(cp);window.addEventListener("resize",debounce(()=>capChart(cp),200));
+  if(window.FULL&&FULL.view) FULL.view($("#cap").closest(".card"),()=>capChart(cp));
   $("#capby").innerHTML=Object.entries(c0.by).sort((x,y)=>y[1]-x[1]).map(([n,v])=>`<li>${esc(n)}<span><b>${fmt(v*10,0)}</b><small>季增 ${fmt((v/c1.by[n]-1)*100,0,1)}%</small></span></li>`).join("");
 
   D.alerts=D.alerts.filter(a=>!(a.id==="mid"&&D.alerts.some(x=>x.id==="hi"&&x.on)));
@@ -124,7 +127,7 @@ function render(D){
 
 /* 資本支出：柱＝單季合計，柱頂數字＝季增率 */
 function capChart(S){
-  const el=$("#cap"),W=Math.max(290,el.clientWidth||700),sm=W<520,X=sm?S.slice(-6):S,H=sm?270:320,T=34,Bt=H-34,n=X.length,g=sm?6:12,bw=(W-g*(n-1))/n,mx=Math.max(...X.map(x=>x.v)),Y=v=>(Bt-T)*v/mx;
+  const el=$("#cap"),W=Math.max(290,el.clientWidth||700),sm=W<520,X=sm?S.slice(-6):S,H=tall(el,sm?270:320),T=34,Bt=H-34,n=X.length,g=sm?6:12,bw=(W-g*(n-1))/n,mx=Math.max(...X.map(x=>x.v)),Y=v=>(Bt-T)*v/mx;
   const lab=q=>{const [y,m]=q.split("-");return sm?(m==="03"?`${y.slice(2)}Q1`:`Q${m/3}`):`${y.slice(2)} Q${m/3}`};
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="四大雲端單季資本支出與季增率">${X.map((x,i)=>{const h=Y(x.v),l=i*(bw+g),k=i===n-1;
     return `<rect x="${l.toFixed(1)}" y="${(Bt-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="${k?C.ink:"#c3c9d1"}"/>
@@ -150,6 +153,8 @@ function chart(D){
   const sh=ch.addHistogramSeries({priceScaleId:"s",priceLineVisible:false,lastValueVisible:false,base:0,priceFormat:{type:"custom",minMove:1,formatter:v=>Math.round(v)}});
   ch.priceScale("s").applyOptions({scaleMargins:{top:.76,bottom:0},visible:false});
   line.setData(H.spx.map(([d,v])=>({time:d,value:v})));
+  if(window.FULL&&FULL.axis) FULL.axis(line,el,()=>H.spx[H.spx.length-1][1],.76);
+  if(window.FULL&&FULL.bars) FULL.bars(ch,line,sh,el,.76,[[50],[100],[75],[25]]);
   sh.setData(H.score.map(([d,v])=>({time:d,value:v,color:BC[bandOf(v,B)]+"cc"})));
   const smap=new Map(H.score),pmap=new Map(H.spx),dates=H.spx.map(x=>x[0]);
   const RG=[["近 1 年",365],["近 3 年",1095],["全部",0]];let rg=el.clientWidth<560?0:1;
@@ -165,6 +170,7 @@ function chart(D){
   $("#ranges").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;rg=+b.dataset.k;
     [...$("#ranges").children].forEach((x,k)=>x.setAttribute("aria-pressed",k===rg));setRange()});
   show(dates[dates.length-1]);setRange();
+  if(window.FULL&&FULL.view) FULL(el.closest(".chartcard"),{range:()=>ch.timeScale().getVisibleLogicalRange(),setRange:r=>ch.timeScale().setVisibleLogicalRange(r)});
 }
 
 /* 指數落在各區之後：S&P 500 走勢中位（0–63 日）＋四分位帶，對照全期。樣本與校準表相同（回測起點後每一天）。 */
@@ -183,16 +189,16 @@ function zoneView(cal,cur,from){
   let sel=cur==null?-1:cur;   // -1＝全部
   $("#zchips").innerHTML=[[-1,"全部"],...NM.map((n,k)=>[k,n])].map(([k,n])=>`<button data-k="${k}" aria-pressed="${k===sel}">${k>=0?`<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${BC[k]};margin-right:7px"></i>`:""}${n}${k===cur?"・目前":""}</button>`).join("");
   const draw=()=>{
-    const el=$("#zov"),W=Math.max(300,el.clientWidth||520),HH=W<460?260:300,L=46,R=14,T=12,B=HH-34,lo=-.1,hi=.1;
+    const el=$("#zov"),W=Math.max(300,el.clientWidth||520),HH=tall(el,W<460?260:300),L=46,big=window.FULL&&FULL.ends&&el.closest(".full"),R=big?62:14,T=12,B=HH-34,ks=sel>=0?[sel]:[0,1,2,3],
+      [lo,hi]=big?FULL.fit([...PB.map(v=>v[1]),...ks.flatMap(k=>PS[k].flatMap(v=>sel>=0?v:[v[1]]))].filter(v=>v!=null)):[-.1,.1];
     const X=t=>L+(W-L-R)*t/HZ,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
     const pl=(P,j)=>P.map((v,t)=>v[j]==null?"":`${X(t).toFixed(1)},${Y(v[j]).toFixed(1)}`).filter(Boolean).join(" ");
-    const ks=sel>=0?[sel]:[0,1,2,3];
-    const grid=[-.1,-.05,0,.05,.1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${Math.round(v*100)}%</text>`).join("");
-    const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="middle" fill="${C.mute}">${t}</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
+    const grid=Array.from({length:Math.round((hi-lo)/.05)+1},(_,i)=>Math.round((lo+i*.05)*100)/100).map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${Math.round(v*100)}%</text>`).join("");
+    const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="${t===63&&!big?"end":"middle"}" fill="${C.mute}">${t} 日</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
     const band=sel>=0?`<polygon points="${PS[sel].map((v,t)=>`${X(t).toFixed(1)},${Y(v[2]).toFixed(1)}`).join(" ")} ${PS[sel].map((v,t)=>`${X(t).toFixed(1)},${Y(v[0]).toFixed(1)}`).reverse().join(" ")}" fill="#0f1114" fill-opacity=".07"/>`:"";
     el.innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="各區之後走勢">${grid}${xa}${band}
       <polyline points="${pl(PB,1)}" fill="none" stroke="${C.mute}" stroke-width="2" stroke-dasharray="5 5"/>
-      ${ks.map(k=>`<polyline points="${pl(PS[k],1)}" fill="none" stroke="${BC[k]}" stroke-width="${k===cur?3.2:2.2}"/>`).join("")}
+      ${ks.map(k=>`<polyline points="${pl(PS[k],1)}" fill="none" stroke="${BC[k]}" stroke-width="${k===cur?3.2:2.2}"/>`).join("")}${big?FULL.ends([[Y(PB[HZ][1]),fmt(PB[HZ][1]*100,1,1)+"%",C.mute],...ks.map(k=>[Y(PS[k][HZ][1]),fmt(PS[k][HZ][1]*100,1,1)+"%",BC[k]])],W-R+8,T,B):""}
       <line class="cur" x1="0" x2="0" y1="${T}" y2="${B}" stroke="${C.ink}" opacity="0"/></svg>`;
     attachHover(el,el.querySelector("svg"),x=>{const t=Math.max(0,Math.min(HZ,Math.round((x-L)/(W-L-R)*HZ)));
       return {x:X(t),y:T+10,html:`之後第 ${t} 日<br>${ks.map(k=>`${NM[k]}區 ${fmt(PS[k][t][1]*100,1,1)}%`).join("<br>")}<br>全期 ${fmt(PB[t][1]*100,1,1)}%`}});
@@ -200,11 +206,12 @@ function zoneView(cal,cur,from){
     $("#zovlg").innerHTML=ks.map(k=>`<span class="lgln"><i style="border-color:${BC[k]};border-top-width:3px"></i>${NM[k]}區</span>`).join("")+(sel>=0?`<span class="lgln"><i style="border:0;height:10px;background:#0f1114;opacity:.12"></i>中間 50%</span>`:"")+`<span class="lgln"><i style="border-color:${C.mute};border-top-style:dashed"></i>全期</span>`;
   };
   draw();window.addEventListener("resize",debounce(draw,200));
+  if(window.FULL&&FULL.view){FULL.view($("#zov").closest(".card"),draw);FULL.view($("#zbars").closest(".card"))}
   $("#zchips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;sel=+b.dataset.k;$("#zchips").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()});
   const pf=v=>v==null?"—":fmt(v*100,1,1)+"%",pc=v=>v==null?"—":fmt(v*100,0)+"%";
   const rows=[["21 日報酬中位","med",-.02,.03,pf],["21 日內跌逾 5%","dd5",0,.4,pc],["21 日內跌逾 10%","dd10",0,.2,pc],["63 日上漲比例","up",0,1,pc]];
   $("#zbm").textContent=`${md(from)} 起`;
-  $("#zbars").innerHTML=rows.map(([name,k,lo,hi,f])=>{const P=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100)),zz=P(0),bv=SA[k];
+  $("#zbars").innerHTML=rows.map(([name,k,lo,hi,f])=>{const vs=[...SB,SA].map(x=>x[k]).filter(v=>v!=null);if(Math.min(...vs)>=0) lo=0;if(k!=="up") hi=Math.max(...vs)*1.15;const P=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100)),zz=P(0),bv=SA[k];
     return `<div class="gbh">${name}<small>全期 ${f(bv)}</small></div>`+SB.map((x,i)=>{const v=x[k],a=Math.min(P(v),zz),w=Math.abs(P(v)-zz);
       return `<div class="gbar${i===cur?" cur":""}"><span>${NM[i]}區</span><i><u style="left:${a}%;width:${Math.max(w,.6)}%;background:${BC[i]}"></u><em style="left:${P(bv)}%"></em></i><b style="color:${BC[i]}">${f(v)}</b></div>`}).join("")}).join("");
 }

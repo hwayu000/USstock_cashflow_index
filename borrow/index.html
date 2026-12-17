@@ -282,8 +282,8 @@ td.it{text-align:left!important;font:var(--w-text) var(--t-note) var(--cjk)!impo
 .gbh{margin:20px 0 4px;font:var(--w-mid) var(--t-note) var(--cjk);color:var(--ink);display:flex;justify-content:space-between;align-items:baseline}
 .gbh small{font:var(--w-text) var(--t-note) var(--mono2);color:var(--mute)}
 .zcmp{margin-top:20px}
-.gbar.cur span{color:var(--ink)}
-.gbar.cur span::after{content:"目前";font:var(--w-text) var(--t-note) var(--cjk);color:#fff;background:var(--ink);border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+.gbar.cur span{color:var(--ink);display:flex;align-items:center}
+.gbar.cur span::after{content:"目前";font:var(--w-text) var(--t-note) var(--cjk);color:#fff;background:var(--ink);border-radius:3px;padding:1px 5px;margin-left:6px}
 </style>
 <link rel="stylesheet" href="../ui.css">
 </head>
@@ -358,6 +358,7 @@ td.it{text-align:left!important;font:var(--w-text) var(--t-note) var(--cjk)!impo
 <script src="data/data.js"></script>
 <script src="data/history.js"></script>
 <script src="../tip.js"></script>
+<script src="../full.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

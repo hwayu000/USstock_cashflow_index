@@ -13,12 +13,13 @@ const pctv=p=>p===null||p===undefined?"—":fmt(p*100,1)+"%";
 const md=d=>{const p=d.split("-");return `${p[0]}/${+p[1]}/${+p[2]}`};
 const light=(lv,name,v)=>`<li><i class="${lv}"></i>${name}<b>${v}</b></li>`;
 function debounce(fn,t){let h;return()=>{clearTimeout(h);h=setTimeout(fn,t)}}
+const tall=(el,h)=>el.closest(".full")?Math.max(200,el.clientHeight):h;   // 全螢幕時圖高跟著卡片
 const bandOf=(v,B)=>v===null||v===undefined?null:B.findIndex(b=>v>=b[0]&&v<b[1]);
 
 const SPK={};
 function spark(id,S,lines,color,d,cap){
   if(!S||S.length<2) return "";
-  SPK[id]={S,d};
+  SPK[id]={S,d,lines,cap};
   const W=400,H=110,P=6,vals=S.map(x=>x[1]);
   let lo=Math.min(...vals),hi=Math.max(...vals);
   lines.forEach(t=>{lo=Math.min(lo,t[0]);hi=Math.max(hi,t[0])});
@@ -33,7 +34,7 @@ function spark(id,S,lines,color,d,cap){
     <polygon points="${X(0).toFixed(1)},${H} ${pts} ${X(S.length-1).toFixed(1)},${H}" fill="url(#g${id})"/>
     <polyline points="${pts}" fill="none" stroke="${C.ink}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
     <line class="cur" x1="0" x2="0" y1="0" y2="${H}" stroke="${C.red}" stroke-width="1" opacity="0" vector-effect="non-scaling-stroke"/>
-    <circle cx="${X(S.length-1).toFixed(1)}" cy="${Y(L[1]).toFixed(1)}" r="5" fill="${color}" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${lb}</div>
+    <path d="M${X(S.length-1).toFixed(1)} ${Y(L[1]).toFixed(1)}h.01" stroke="${color}" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>${lb}</div>
     <div class="cap"><span class="tipL">${esc(cap)}</span><span>最新 <b>${fmt(L[1],d)}</b></span></div></div>`;
 }
 function bindSparks(){
@@ -122,6 +123,7 @@ function render(D){
     ${spark("s"+c[0],c[3],[[75,"75",C.red]],b===null?C.mute:BC[b],0,"近 130 日百分位")}
 </article>`}).join("");
   bindSparks();
+  if(window.FULL&&FULL.spark) document.querySelectorAll("#sigs .spark").forEach(x=>FULL.spark(x.closest(".sig"),SPK[x.dataset.id]));
   const ex=(D.opt&&D.opt.exps)||[],e30=ex.find(e=>e.tgt===30),k2=ex.filter(e=>e.k2);
   $("#refs").innerHTML=[
     light(s.skewp>=90?"yellow":"gray",`SKEW 尾部保險`,`${fmt(s.skew,1)}（第 ${fmt(s.skewp,0)} 百分位）`),
@@ -149,13 +151,13 @@ function render(D){
 function overlay(D){
   const evs=D.events;
   function draw(){
-    const W=Math.max(300,$("#ov").clientWidth||520),HH=W<460?260:300,L=40,Rr=14,T=14,B=HH-34,N=15;
+    const W=Math.max(300,$("#ov").clientWidth||520),HH=tall($("#ov"),W<460?260:300),L=40,Rr=14,T=14,B=HH-34,N=15;
     const X=t=>L+(W-L-Rr)*t/N,Y=v=>B-(B-T)*(v+.1)/1.2;
     const recent=evs.filter(e=>e.decay.length>4&&!e.live).slice(0,8),live=evs.find(e=>e.live);
     const path=a=>a.map((v,t)=>`${X(t).toFixed(1)},${Y(Math.max(-.1,Math.min(1.1,v))).toFixed(1)}`).join(" ");
     const ref=Array.from({length:N+1},(_,t)=>Math.pow(.5,t/3));
     const grid=[0,.25,.5,1].map(v=>`<line x1="${L}" x2="${W-Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v*100}%</text>`).join("");
-    const xa=[0,3,6,9,12,15].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="middle" fill="${C.mute}">${t}</text>`).join("");
+    const xa=[0,3,6,9,12,15].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="${t===15?"end":"middle"}" fill="${C.mute}">${t} 日</text>`).join("");
     $("#ov").innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="歷次恐慌消退曲線">${grid}${xa}
       ${recent.map(e=>`<polyline points="${path(e.decay)}" fill="none" stroke="${C.line2}" stroke-width="1.5"/>`).join("")}
       <polyline points="${path(ref)}" fill="none" stroke="${C.blue}" stroke-width="2" stroke-dasharray="5 5"/>
@@ -170,6 +172,7 @@ function overlay(D){
     $("#ovlg").innerHTML=`<span class="lgln"><i style="border-color:${C.ink};border-top-width:3px"></i>全部中位數</span><span class="lgln"><i style="border-color:${C.blue};border-top-style:dashed"></i>3 日半衰</span><span class="lgln"><i style="border-color:${C.line2}"></i>最近 8 次</span>${live?`<span class="lgln"><i style="border-color:${C.red};border-top-width:3px"></i>本次</span>`:""}<span>${D.evCount} 次事件；縱軸為 VIX 超額剩餘比例，橫軸為高點後交易日</span>`;
   }
   draw();window.addEventListener("resize",debounce(draw,200));
+  if(window.FULL&&FULL.view) FULL.view($("#ov").closest(".card"),draw);
 }
 
 /* ═════ 指數歷史圖 ═════ */
@@ -210,7 +213,7 @@ function chart(D){
         this.items.forEach(b=>{
           const x0=this.x(b.from,-1),x1=this.x(b.to,1);if(x0===null||x1===null) return;
           const a=Math.round(x0*hr),w=Math.max(2*hr,Math.round(x1*hr)-a),col=PH[b.ph].c;
-          ctx.fillStyle=col+"24";ctx.fillRect(a,0,w,bs.height*.72);
+          ctx.fillStyle=col+"24";ctx.fillRect(a,0,w,Math.round(bs.height*.76-12*vr));
           ctx.fillStyle=col;ctx.fillRect(a,0,w,3*vr);
         });
       });
@@ -245,7 +248,10 @@ function chart(D){
     [...$("#symtab").children].forEach(x=>x.setAttribute("aria-pressed",x.dataset.s===sym));setSym()});
   $("#ranges").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;rg=+b.dataset.k;
     [...$("#ranges").children].forEach((x,k)=>x.setAttribute("aria-pressed",k===rg));setRange()});
+  if(window.FULL&&FULL.axis) FULL.axis(candle,el,()=>H.px[sym][H.px[sym].length-1][4],.76);
+  if(window.FULL&&FULL.bars) FULL.bars(chart,candle,sh,el,.76,[[50],[100],[75],[25]]);
   setSym();
+  if(window.FULL&&FULL.view) FULL(el.closest(".chartcard"),{seg:$("#symtab"),range:()=>chart.timeScale().getVisibleLogicalRange(),setRange:r=>chart.timeScale().setVisibleLogicalRange(r)});
 }
 
 /* ═════ 博弈態：條件刻度、K 線上的觸發區間、觸發後走勢、對照全期、EPU ═════ */
@@ -300,6 +306,7 @@ const gk=[[1,"恐慌快速升溫"],[2,"恐慌退潮"],[3,"波動長時間偏低"
   const chart=gsChart(S,on,(k)=>sel===0||sel===k,SS.epu,AS);
   const ov=()=>gsOverlay(P,M,base,sel,on,S,AS[asset].name);
   ov();window.addEventListener("resize",debounce(ov,200));
+  if(window.FULL&&FULL.view){FULL.view($("#gsov").closest(".card"),ov);FULL.view($("#gsbars").closest(".card"))}
   $("#gschips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;sel=+b.dataset.k;
     $("#gschips").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));chart&&chart.refresh();ov()});
   $("#gsasset").innerHTML=Object.entries(AS).map(([k,a])=>`<button data-k="${k}" aria-pressed="${k===asset}">${a.short}</button>`).join("");
@@ -420,16 +427,16 @@ function gsChart(S,on,vis,EPU,AS){
       if(r) kc.timeScale().setVisibleLogicalRange(r);show(N-1)}};
 }
 function gsOverlay(P,M,base,sel,on,S,an){
-  const el=$("#gsov"),W=Math.max(300,el.clientWidth||520),HH=W<460?260:300,L=46,R=14,T=12,B=HH-34,H=63,lo=-.1,hi=.1;
+  const el=$("#gsov"),W=Math.max(300,el.clientWidth||520),HH=tall(el,W<460?260:300),L=46,big=window.FULL&&FULL.ends&&el.closest(".full"),R=big?62:14,T=12,B=HH-34,H=63,ks=sel?[sel]:[1,2,3],
+    [lo,hi]=big?FULL.fit([...base,...ks.flatMap(k=>M[k]),...(sel?P[sel].flat():[])].filter(v=>v!=null)).map((v,i)=>i?Math.min(.3,v):Math.max(-.3,v)):[-.1,.1];
   const X=t=>L+(W-L-R)*t/H,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
   const pl=a=>a.map((v,t)=>v===null?"":`${X(t).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).join(" ");
-  const ks=sel?[sel]:[1,2,3];
-  const grid=[-.1,-.05,0,.05,.1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${v*100}%</text>`).join("");
-  const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="middle" fill="${C.mute}">${t}</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
+  const gs=hi-lo>.3?.1:.05,grid=Array.from({length:Math.floor((hi-lo)/gs+1.001)},(_,i)=>Math.round((Math.ceil(lo/gs-.001)+i)*gs*100)/100).filter(v=>v<=hi+.001).map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${Math.round(v*100)}%</text>`).join("");
+  const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="${t===63&&!big?"end":"middle"}" fill="${C.mute}">${t} 日</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
   const thin=sel?P[sel].map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${GCOL[sel]}" stroke-opacity=".22" stroke-width="1.2"/>`).join(""):"";
   el.innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="觸發後走勢">${grid}${xa}${thin}
     <polyline points="${pl(base)}" fill="none" stroke="${C.mute}" stroke-width="2" stroke-dasharray="5 5"/>
-    ${ks.map(k=>`<polyline points="${pl(M[k])}" fill="none" stroke="${GCOL[k]}" stroke-width="${sel?3:2.5}"/>`).join("")}
+    ${ks.map(k=>`<polyline points="${pl(M[k])}" fill="none" stroke="${GCOL[k]}" stroke-width="${sel?3:2.5}"/>`).join("")}${big?FULL.ends([[Y(base[H]),pf(base[H]),C.mute],...ks.filter(k=>M[k][H]!=null).map(k=>[Y(M[k][H]),pf(M[k][H]),GCOL[k]])],W-R+8,T,B):""}
     <line class="cur" x1="0" x2="0" y1="${T}" y2="${B}" stroke="${C.ink}" opacity="0"/></svg>`;
   attachHover(el,el.querySelector("svg"),x=>{
     const t=Math.max(0,Math.min(H,Math.round((x-L)/(W-L-R)*H)));
@@ -443,6 +450,7 @@ function gsBars(T,an){
   const rows=[["21 日報酬中位","h21","med",-.04,.06,pf],["21 日內跌逾 5%","h21","dd5",0,.7,pc0],["63 日上漲比例","h63","up",0,1,pc0]];
   $("#gsbarst").innerHTML=`觸發後與全期對照 <span class="hmeta">${esc(an)}</span>`;
   $("#gsbars").innerHTML=rows.map(([name,h,k,lo,hi,f])=>{
+    const vs=[...G.map(x=>x[h][k]),B[h][k]].filter(v=>v!=null);if(Math.min(...vs)>=0) lo=0;if(k!=="up"&&lo===0) hi=Math.max(...vs)*1.15;
     const P=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100)),z=P(0),bv=B[h][k];
     return `<div class="gbh">${name}<small>全期 ${f(bv)}</small></div>`+G.map(x=>{const v=x[h][k];
       const a=v==null?z:Math.min(P(v),z),w=v==null?0:Math.abs(P(v)-z);

@@ -282,8 +282,8 @@ td.it{text-align:left!important;font:var(--w-text) var(--t-note) var(--cjk)!impo
 .gbh{margin:20px 0 4px;font:var(--w-mid) var(--t-note) var(--cjk);color:var(--ink);display:flex;justify-content:space-between;align-items:baseline}
 .gbh small{font:var(--w-text) var(--t-note) var(--mono2);color:var(--mute)}
 .zcmp{margin-top:20px}
-.gbar.cur span{color:var(--ink)}
-.gbar.cur span::after{content:"目前";font:var(--w-text) var(--t-note) var(--cjk);color:#fff;background:var(--ink);border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+.gbar.cur span{color:var(--ink);display:flex;align-items:center}
+.gbar.cur span::after{content:"目前";font:var(--w-text) var(--t-note) var(--cjk);color:#fff;background:var(--ink);border-radius:3px;padding:1px 5px;margin-left:6px}
 /* 資本支出柱 */
 .capx{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,3fr);gap:20px}
 @media(max-width:1000px){.capx{grid-template-columns:minmax(0,1fr)}}
@@ -345,8 +345,8 @@ td.it{text-align:left!important;font:var(--w-text) var(--t-note) var(--cjk)!impo
   </section>
 
   <section class="sec" id="capex">
-    <div class="sechead"><div><h2>四大雲端資本支出</h2></div><span class="meta">單季合計・億美元，柱頂為季增率</span></div>
-    <div class="capx"><div class="card"><div class="svgwrap" id="cap"></div></div><div class="card"><ul class="by" id="capby"></ul></div></div>
+    <div class="sechead"><div><h2>四大雲端資本支出</h2></div></div>
+    <div class="capx"><div class="card ovcard"><h3><span class="fo">四大雲端</span>單季合計<span class="hmeta">億美元，柱頂為季增率</span></h3><div class="svgwrap" id="cap"></div></div><div class="card"><ul class="by" id="capby"></ul></div></div>
   </section>
 
   <section class="sec">
@@ -369,6 +369,7 @@ td.it{text-align:left!important;font:var(--w-text) var(--t-note) var(--cjk)!impo
 <script src="data/data.js"></script>
 <script src="data/history.js"></script>
 <script src="../tip.js"></script>
+<script src="../full.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
