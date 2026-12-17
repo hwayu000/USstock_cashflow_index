@@ -20,6 +20,7 @@ HORIZONS = (21, 63)
 RV_DAYS, VC_TARGET, VC_CAP, VC_LB = 21, 10.0, 150.0, 10   # 波動控制：21 日實際波動、目標 10%、上限 150%、看 10 日變化
 VC_CUT = -20                                              # 10 日內理論部位降 20 個百分點＝機械式減碼
 FINRA_URL = "https://www.finra.org/sites/default/files/2021-03/margin-statistics.xlsx"
+FINRA_COPY = "https://hwayu000.github.io/USstock_cashflow_index/delever/data/finra.json"   # 本站每日從 FINRA 取得的同一份月資料
 FINRA_DAY = 25            # 某月資料以次月 25 日才算看得到，避免用到未來
 CLOUD = [("微軟", "0000789019", "PaymentsToAcquirePropertyPlantAndEquipment"), ("Alphabet", "0001652044", "PaymentsToAcquirePropertyPlantAndEquipment"),
          ("亞馬遜", "0001018724", "PaymentsToAcquireProductiveAssets"), ("Meta", "0001326801", "PaymentsToAcquirePropertyPlantAndEquipment")]
@@ -79,6 +80,22 @@ def finra():
     return out
 
 
+def finra_load():
+    """(月資料, 上架日)。FINRA 擋部分主機的連線：直連成功就存一份，失敗改讀本站已取得的那份，兩邊都失敗才中止。"""
+    try:
+        fin, posted = finra(), finra_posted()
+    except Exception as e:
+        print("[warn] FINRA 直連失敗，改讀本站存檔：", str(e)[:120])
+        j = json.loads(get_bytes(FINRA_COPY))
+        fin, posted = {m: tuple(v) for m, v in j["rows"].items()}, j["posted"]
+        if len(fin) < 300:
+            raise RuntimeError(f"FINRA 存檔只有 {len(fin)} 個月")
+        return fin, posted
+    with open(os.path.join(DATA_DIR, "finra.json"), "w", encoding="utf-8") as f:
+        json.dump({"posted": posted, "rows": fin}, f, separators=(",", ":"))
+    return fin, posted
+
+
 def capex():
     """四家合計單季資本支出（十億美元）。申報是年初累計值，相減還原單季；四家都公布的季度才列。"""
     days = lambda a, b: (date.fromisoformat(b) - date.fromisoformat(a)).days
@@ -109,7 +126,7 @@ def capex():
 
 def main():
     spx, move = yahoo("^GSPC"), yahoo("^MOVE")
-    fin, cap = finra(), capex()
+    (fin, posted), cap = finra_load(), capex()
     dates = sorted(spx)
     C = [spx[d] for d in dates]
     months = sorted(fin)
@@ -121,7 +138,6 @@ def main():
     # 回測一律以次月 25 日認列；實際提早公布時，從檔案上架的下一個交易日起認列
     sf = os.path.join(DATA_DIR, "state.json")
     seen = json.load(open(sf, encoding="utf-8")) if os.path.exists(sf) else {}
-    posted = finra_posted()
     for m in months:
         if visible(m) > dates[-1]:
             seen.setdefault(m, next((d for d in dates if d > posted), dates[-1]))
