@@ -280,7 +280,8 @@ function hist(H,D){
         const y=(10+row*24)*vr;
         ctx.fillStyle=b.sel?"#0f1114":"rgba(255,255,255,.92)";ctx.fillRect(x0,y,wd,fs+8*vr);
         if(!b.sel&&el.closest(".full")){ctx.strokeStyle="rgba(15,17,20,.16)";ctx.lineWidth=Math.max(1,Math.round(hr));ctx.strokeRect(x0+.5,y+.5,wd,fs+8*vr)}
-        ctx.fillStyle=PH.crunch.c;ctx.fillRect(x0,y,2*hr,fs+8*vr);
+        ctx.fillStyle=PH.crunch.c;const tx=Math.round(x*hr);   // 標籤被右緣推開時，起點記號仍畫在事件真正的位置
+        if(tx-x0<2) ctx.fillRect(x0,y,2*hr,fs+8*vr);else ctx.fillRect(Math.min(tx,Math.round(PW)-2*hr),y+fs+8*vr,2*hr,9*vr);
         ctx.fillStyle=b.sel?"#ffffff":"#0f1114";ctx.textBaseline="top";ctx.fillText(b.label,x0+pad,y+4*vr);
       });
     });
