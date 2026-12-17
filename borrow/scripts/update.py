@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """借錢成本雷達：抓資料 → 算指數與回測 → 寫 data/data.js、data.json、history.js。
-方法來源：兩支節目（AI 借錢成本／輝達的債），收斂為「債市先於股市」三成分指數。
-環境變數（選填）：FRED_API_KEY（ICE 利差觀察卡；沒有就略過）、TG_BOT_TOKEN 或 TG_ENV_FILE、TG_CHAT_ID、DASHBOARD_URL、DAILY=1
+信用債 ETF 的相對落後幅度取 5 年百分位，衡量低評等借錢變貴的程度。
+環境變數（選填）：FRED_API_KEY（ICE 利差觀察卡；沒有就改抓 FRED 公開 CSV）、TG_BOT_TOKEN 或 TG_ENV_FILE、TG_CHAT_ID、DASHBOARD_URL、DAILY=1
 """
 import csv, html, io, re, json, math, os, statistics as stats, sys, time, urllib.request, urllib.parse, urllib.error
 from datetime import datetime, timedelta, timezone
@@ -9,7 +9,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "scripts"))
-import hizone  # noqa: E402
+import hizone, yh  # noqa: E402
 DATA_DIR = os.path.join(ROOT, "data")
 CACHE = os.path.join(DATA_DIR, "cache")
 STATE = os.path.join(DATA_DIR, "state.json")
@@ -26,7 +26,7 @@ BINS = [(0, 40, "低"), (40, 60, "中"), (60, 75, "偏高"), (75, 101, "高")]
 DIVERGE_UP = 2.0         # 股漲債不跟：QQQ 單日 ≥ +2%
 REPRICE_BP = 25          # 短端重估：2 年期 21 日上升 ≥ 25bp 且多於 10 年期
 SETTLE_BIG = 1000        # 集中結算：單日附息債結算 ≥ 1000 億美元
-CCC_STABLE = 12.15       # 節目觀測線：CCC 及以下 OAS 回到 10/1 的 12.15% 以下
+CCC_STABLE = 12.15       # CCC 及以下 OAS 在 2026-10-01 的水準，跌回以下代表這波擴大的利差已收回
 STALE_DAYS = 5
 
 
@@ -42,16 +42,21 @@ def get(url, tries=3, timeout=40):
     raise last
 
 
+# Yahoo 缺 2012-11-01 這筆配息（發行商 iShares 官方配息表），除息日前的還原收盤要補乘
+DIV_FIX = {"HYG": ("2012-11-01", 0.5105), "LQD": ("2012-11-01", 0.3784)}
+
+
 def yahoo_adj(sym):
-    """還原權息收盤（含配息，信用 ETF 必須用總報酬）。"""
-    j = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?period1=1104537600&period2={int(time.time())}&interval=1d"))  # range=max 會被降成月線
-    r = j["chart"]["result"][0]
-    adj = r["indicators"]["adjclose"][0]["adjclose"]
-    out = {}
-    for t, c in zip(r["timestamp"], adj):
-        if c is not None:
-            out[datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")] = c
-    return out
+    """還原權息收盤（含配息，信用 ETF 必須用總報酬）；只取已收盤的日子。"""
+    rows = [r for r in yh.closed(yh.daily(sym)) if r["a"] is not None]
+    if sym in DIV_FIX:
+        day, div = DIV_FIX[sym]
+        k = next(i for i, r in enumerate(rows) if r["d"] >= day)
+        before = rows[k - 1]["a"] / rows[k - 1]["c"], rows[k]["a"] / rows[k]["c"]
+        if abs(before[0] / before[1] - 1) < div / rows[k - 1]["c"] / 2:   # 來源日後補上就不再重複調整
+            for r in rows[:k]:
+                r["a"] *= 1 - div / rows[k - 1]["c"]
+    return {r["d"]: r["a"] for r in rows}
 
 
 TSY = "https://home.treasury.gov"
@@ -238,6 +243,15 @@ def fred_api(sid, key, start="2023-01-01"):
     return [[o["date"], float(o["value"])] for o in j["observations"] if o["value"] not in (".", "")]
 
 
+def fred_csv(sid, start="2023-01-01"):
+    """公開 CSV，不需金鑰。"""
+    rows = csv.reader(io.StringIO(get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}", tries=2, timeout=40)))
+    out = [[r[0], float(r[1])] for r in rows if len(r) > 1 and r[0][:2] == "20" and r[1] not in (".", "")]
+    if not out:
+        raise RuntimeError(f"{sid} 沒有資料")
+    return out
+
+
 # ── 計算 ──────────────────────────────────────
 def pct_rank(hist, v):
     return 100.0 * sum(1 for x in hist if x < v) / len(hist)
@@ -396,7 +410,7 @@ def main():
     base = {"d5": round(100 * sum(r["fdd"] <= -5 for r in bt_rows) / len(bt_rows), 1),
             "d10": round(100 * sum(r["fdd"] <= -10 for r in bt_rows) / len(bt_rows), 1)}
 
-    # 股漲債不跟（節目 A 的判讀）：只當觀察，附回測
+    # 股漲債不跟：只當觀察，附回測
     div_ev, div_recent = [], []
     for i in range(1, len(rows)):
         r, p = rows[i], rows[i - 1]
@@ -420,15 +434,17 @@ def main():
         settle = []
         errs.append(f"TreasuryDirect: {str(e)[:80]}")
 
-    # ICE 利差（選填，需 FRED API 金鑰；FRED 授權只給近 3 年，不進指數）
-    ice = None
-    key = os.environ.get("FRED_API_KEY", "").strip()
-    if key:
+    # ICE 利差：FRED 授權只給近 3 年，不夠算 5 年百分位，因此不進指數
+    ice, key = None, os.environ.get("FRED_API_KEY", "").strip()
+    for how, fn in ((("API", lambda i: fred_api(i, key)),) if key else ()) + (("CSV", fred_csv),):
         try:
-            ice = {"hy": fred_api("BAMLH0A0HYM2", key), "ccc": fred_api("BAMLH0A3HYC", key), "ig": fred_api("BAMLC0A0CM", key)}
-            sources.append({"name": "ICE BofA 信用利差（HY、CCC、IG）", "src": "FRED（需金鑰，近 3 年）", "asof": ice["hy"][-1][0]})
+            ice = {"hy": fn("BAMLH0A0HYM2"), "ccc": fn("BAMLH0A3HYC"), "ig": fn("BAMLC0A0CM")}
+            sources.append({"name": "ICE BofA 信用利差（HY、CCC、IG）", "src": "FRED（近 3 年）", "asof": ice["hy"][-1][0]})
+            break
         except Exception as e:
-            errs.append(f"FRED API: {str(e).replace(key, '***')[:80]}")
+            errs.append(f"FRED {how}: {(str(e).replace(key, '***') if key else str(e))[:80]}")
+    if not ice:
+        sources.append({"name": "ICE BofA 信用利差（HY、CCC、IG）", "src": "FRED（近 3 年）", "asof": "2000-01-01"})   # 抓不到時列為停更，不靜默消失
 
     L = rows[-1]
     stale = [s["name"] for s in sources if (datetime.now(timezone.utc) - datetime.strptime(s["asof"], "%Y-%m-%d").replace(tzinfo=timezone.utc)).days > STALE_DAYS]
@@ -445,7 +461,7 @@ def main():
         "scoreS": [[r["d"], round(r["score"], 1)] for r in tail if r["score"] is not None],
         "y2S": [[r["d"], r["y2"]] for r in tail if r["y2"] is not None], "y10S": [[r["d"], r["y10"]] for r in tail if r["y10"] is not None],
     }
-    # 利率重估判讀（節目 B：短端升得比長端多、隱含通脹下降 → 加息預期重估，不是供給）
+    # 利率重估判讀（短端升得比長端多 → 加息預期重估；長端升得多 → 期限溢價或供給）
     if sig["d2"] is not None and sig["d10"] is not None:
         if sig["d2"] >= REPRICE_BP and sig["d2"] > sig["d10"]:
             sig["rate"] = "短端領漲：加息預期重估"
@@ -453,9 +469,14 @@ def main():
             sig["rate"] = "長端領漲：期限溢價或供給"
         elif max(sig["d2"], sig["d10"]) <= -REPRICE_BP:
             sig["rate"] = "利率回落"
+        elif max(sig["d2"], sig["d10"]) < 0:
+            sig["rate"] = "利率下降"
+        elif min(sig["d2"], sig["d10"]) > 0:
+            sig["rate"] = "利率上升"
         else:
-            sig["rate"] = "利率持平"
-    nxt_big = next((s for s in settle if s["coupon"] >= SETTLE_BIG), None)
+            sig["rate"] = "長短端分歧"
+    amount = lambda s: s["coupon"] or s["coupon_est"] or 0
+    nxt_big = next((s for s in settle if amount(s) >= SETTLE_BIG), None)   # 還沒公告金額的用估計值
     days_to = (datetime.strptime(nxt_big["d"], "%Y-%m-%d") - datetime.now(timezone.utc).replace(tzinfo=None)).days + 1 if nxt_big else None
     sc = f"{L['score']:.0f}（{BINS[band_of(L['score'])][2]}）"
 
@@ -468,11 +489,11 @@ def main():
               sig["d2"] is not None and sig["d2"] >= REPRICE_BP and sig["d2"] > (sig["d10"] or 0),
               f"2 年 {sig['d2']:+.0f}bp、10 年 {sig['d10']:+.0f}bp" if sig["d2"] is not None else "無資料"),
         alert("settle", "集中結算日將到", f"7 日內有單日附息債結算 ≥ {SETTLE_BIG:,} 億美元",
-              days_to is not None and days_to <= 7, f"{nxt_big['d']} 附息債 {nxt_big['coupon']:,.0f} 億" if nxt_big else "已公告範圍內沒有"),
+              days_to is not None and days_to <= 7, f"{nxt_big['d']} 附息債{'' if nxt_big['coupon'] else '約'} {amount(nxt_big):,.0f} 億" if nxt_big else "已公告範圍內沒有"),
     ]
     if ice:
         ccc = ice["ccc"][-1][1]
-        alerts.append(alert("ccc", "CCC 利差回到企穩線", f"ICE CCC 及以下 OAS < {CCC_STABLE}%", ccc < CCC_STABLE, f"{ccc:.2f}%", "good"))
+        alerts.append(alert("ccc", "CCC 利差回到 10/1 水準", f"ICE CCC 及以下 OAS < {CCC_STABLE}%", ccc < CCC_STABLE, f"{ccc:.2f}%", "good"))
 
     trend = trend_stats(rows, bt_rows)
     hz = hizone.summary([(r["d"], r["score"], r["spx"]) for r in rows], since=bt_rows[0]["d"])
@@ -583,8 +604,9 @@ def layers(out):
         with open(os.path.join(os.path.dirname(ROOT), "data", "data.json"), encoding="utf-8") as f:
             G = json.load(f)
         sp = next(i for i in G["indicators"] if i["id"] == "spread")
-        pipe = (sp["level"], f"SOFR − IORB {sp['value']:+.1f} bp",
-                {"red": "錢不夠", "yellow": "偏緊", "green": "錢夠"}.get(sp["level"], "—"))
+        ph = G["live"]["phase"]   # 階段只看錢荒頁的狀態機，不另外用單日利差判一次
+        pipe = ({"crunch": "red", "refill": "yellow"}.get(ph, "green"), f"SOFR − IORB {sp['value']:+.1f} bp",
+                {"normal": "沒有錢荒", "crunch": "錢荒期", "refill": "補水期", "recover": "修復期"}[ph])
     except Exception:
         pipe = ("gray", "錢荒資料未載入", "—")
     rr = s.get("rate") or "—"
@@ -649,7 +671,7 @@ def card_spec(out):
         spec["note"] = "<strong>歷史上怎麼看</strong><br>" + "<br>".join("・" + html.escape(x) for x in hist)
     if out.get("ice") and not any(a["id"] == "ccc" and a["on"] for a in out["alerts"]):   # 已觸發時上面已列，不重複
         ccc = out["ice"]["ccc"][-1][1]
-        spec["alerts"].append(("good" if ccc < CCC_STABLE else "bad", f"CCC 利差（企穩線 {CCC_STABLE}%）", f"{ccc:.2f}%"))
+        spec["alerts"].append(("good" if ccc < CCC_STABLE else "bad", f"CCC 利差（10/1 為 {CCC_STABLE}%）", f"{ccc:.2f}%"))
     return spec
 
 

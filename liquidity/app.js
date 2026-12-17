@@ -2,8 +2,8 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const C={red:"#e30613",yellow:"#946000",green:"#00875a",gray:"#a3aab3",cyan:"#e30613",ink:"#0f1114",mute:"#5c6570"};
-const PH={crunch:{n:"錢荒",c:"#e30613"},refill:{n:"補水",c:"#0b5fd6"},recover:{n:"修復",c:"#00875a"}};
-const PHN=["","crunch","refill","recover"];
+const PH={normal:{n:"平常",c:"#3b424b"},crunch:{n:"錢荒",c:"#e30613"},refill:{n:"補水",c:"#0b5fd6"},recover:{n:"修復",c:"#00875a"}};
+const PHN=["normal","crunch","refill","recover"];
 function fmt(v,d,sign){
   if(v===null||v===undefined||isNaN(v)) return "—";
   const s=Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -45,7 +45,7 @@ function spark(id,S,lines,lv,unit,d,capL,mul){
     <circle cx="${X(S.length-1).toFixed(1)}" cy="${Y(L[1]).toFixed(1)}" r="5" fill="${C[lv]||C.mute}" stroke="#ffffff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${lb}</div>
     <div class="cap"><span class="tipL">${esc(capL)}</span><span>最新 <b>${fmt(L[1],d)}</b> ${esc(unit)}</span></div></div>`;
 }
-const light=(lv,name,v)=>`<li><i class="${lv}"></i>${esc(name)}<b>${v}</b></li>`;
+const light=(lv,name,v,sub,k)=>`<li><i class="${lv}"></i><span>${esc(name)}${sub?`<small>${esc(sub)}</small>`:""}</span>${k?`<button type="button" class="tipq" data-ind="${k}" aria-label="${esc(name)}說明">?</button>`:""}<b>${v}</b></li>`;
 
 /* ═════ 主資料 ═════ */
 function render(D){
@@ -57,71 +57,63 @@ function render(D){
   const pc=PH[PHN[D.phase]].c;
   document.documentElement.style.setProperty("--pc",pc);
   const ph=$("#phase");ph.className="phase p"+D.phase;
-  ph.innerHTML=`${esc(D.regime)}<small>SOFR − IORB <b class="num" style="color:${C.ink}">${fmt(by.spread.value,1,1)} bp</b>　·　紅燈 <b class="num" style="color:${C.ink}">${D.stress}</b> 項</small>`;
-  $("#orbn").innerHTML=`${D.phase}<small>/3</small>`;
-  const S=[["錢荒期","SOFR 高於 IORB"],["補水期","RMP ≥ 200 億／4 週"],["修復期","SOFR ≤ IORB 連續 3 日"]];
-  $("#rail").innerHTML=S.map((s,k)=>`<div class="${k+1<D.phase?"done":k+1===D.phase?"cur":""}"><div class="px"></div><b><i>0${k+1}</i>${s[0]}<button type="button" class="tipq" data-ph="${PHN[k+1]}" aria-label="${s[0]}說明">?</button></b><span>${s[1]}</span></div>`).join("");
+  const LV=D.live;
+  ph.innerHTML=`${esc(D.regime)}<small><span>${md(LV.since)} 起，第 <b class="num">${LV.day}</b> 個交易日</span><span>資金面 <b class="num">${D.indicators.filter(i=>i.group==="repo"||i.group==="pipe").length}</b> 項中 <b class="num">${D.stress}</b> 項紅燈</span></small>`;
+  const S=[["crunch","錢荒期","5 日內 3 天利差高於 5 bp"],["refill","補水期","聯儲四週淨買債 ≥ 200 億"],["recover","修復期","利差連續 3 日 ≤ 0"]];
+  $("#rail").innerHTML=S.map(([k,n,r],i)=>{const no=i+1,skip=k==="refill"&&D.phase===3&&!LV.refilled;
+    return `<div class="${no===D.phase?"cur":no<D.phase&&!skip?"done":""}"><div class="px"></div><b>${n}<button type="button" class="tipq" data-ph="${k}" aria-label="${n}說明">?</button></b><span>${skip?"這次沒有出現":r}</span></div>`}).join("");
   if(window.TIP&&window.HIST) document.querySelectorAll("#rail .tipq").forEach(b=>TIP.bind(b,TIP.money(b.dataset.ph,HIST.rule,HIST.episodes)));
 
-  let nx;
-  if(D.phase===1){
-    nx={h:"補水啟動",p:"RMP 四週增持達 200 億美元",cur:Math.max(0,by.rmp.value||0)*10,goal:200,unit:"億美元",l:"RMP 四週增持"};
-  }else if(D.phase===2){
-    const s=by.spread.value;
-    nx={h:"錢荒解除",p:"SOFR − IORB 連續 3 日 ≤ 0",cur:Math.max(0,15-s),goal:15,raw:`利差 ${fmt(s,1,1)} bp → 0`};
-  }else{
-    nx={h:"籌碼洗乾淨",p:"投機淨多 < 未平倉 40%",cur:Math.max(0,70-by.cot.value),goal:30,raw:`投機淨多 ${fmt(by.cot.value,0)}% → 40%`};
-  }
-  const p=Math.max(0,Math.min(1,nx.cur/nx.goal)),on=Math.round(p*20);
-  $("#next").innerHTML=`<h3>${nx.h}</h3><p>${nx.p}</p>
-    <div class="cells" role="img" aria-label="進度 ${Math.round(p*100)}%">${Array.from({length:20},(_,k)=>`<i class="${k<on?"on":k===19?"goal":""}"></i>`).join("")}</div>
-    <div class="pv">${nx.raw?`<span>${esc(nx.raw)}</span><span class="g"><b class="num">${Math.round(p*100)}</b>%</span>`
-      :`<span>目前<b class="num">${fmt(nx.cur,0)}</b></span><span class="g">目標<b class="num">${nx.goal}</b>${nx.unit}</span>`}</div>`;
+  $("#next").innerHTML=`<h2>下一步</h2>`+D.next.map(s=>{const n=Math.min(20,s.goal),on=Math.round(Math.min(1,s.cur/s.goal)*n);
+    return `<div class="step"><h3>${esc(s.h)}</h3><p>${esc(s.p)}</p>
+    <div class="cells" style="grid-template-columns:repeat(${n},minmax(0,1fr))" role="img" aria-label="${s.cur}／${s.goal}${esc(s.unit)}">${Array.from({length:n},(_,k)=>`<i class="${k<on?"on":""}"></i>`).join("")}</div>
+    <div class="pv"><span><b class="num">${fmt(s.cur,0)}</b>／${s.goal} ${esc(s.unit)}</span></div></div>`}).join("");
 
   /* 三訊號 */
   const sp=by.spread,rm=by.rmp,dd=by.drawdown,gl=by.gld;
-  const q1={red:["還在","> 5 bp"],yellow:["緩解中","0–5 bp"],green:["解除","≤ 0"]}[sp.level]||["—",""];
-  const refillLv=A.refill.on?"green":(rm.level==="yellow"||by.tga.level==="green")?"yellow":"red";
-  const q2={red:["還沒","RMP 未動"],yellow:["在路上","未達 200 億"],green:["來了","達標"]}[refillLv];
-  const q3={red:["還沒","< 369"],yellow:["一半","369–373"],green:["收復","≥ 373"]}[gl.level]||["—",""];
-  const tgaBal=(by.tga.series||[]).slice(-1)[0],tgaLeft=tgaBal?(tgaBal[1]-850)*10:0;
+  const q1={red:["缺錢","> 5 bp"],yellow:["偏緊","0–5 bp"],green:["寬鬆","≤ 0"]}[sp.level]||["—",""];
+  const q2={red:["沒有","≤ 20 億"],yellow:["少量","20–200 億"],green:["有","≥ 200 億"]}[rm.level]||["—",""];
+  const q3={red:["關卡下","兩關都沒站上"],yellow:["站上一關",""],green:["站上兩關",""]}[gl.level]||["—","期權鏈無資料"];
+  const G=gl.levels||{},tga=by.tga,tgaBal=(tga.series||[]).slice(-1)[0],dt=i=>i.date?`<small class="asof">${md(i.date).slice(5)}</small>`:"";
   $("#sigs").innerHTML=`
   <article class="card sig">
-    <h3><i>01</i>錢荒</h3>
+    <h3>資金${dt(sp)}</h3>
     <div class="ans"><span class="word ${sp.level}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
-    <div class="main"><span>SOFR − IORB</span><b class="num">${fmt(sp.value,1,1)}<small>bp</small></b></div>
+    <div class="main"><span>隔夜資金利差</span><b class="num">${fmt(sp.value,1,1)}<small>bp</small></b></div>
     ${gauge(sp,0,[[0,"0"],[5,"5"]])}
-    ${spark("spread",sp.series,[[0,"0 正常",C.green],[5,"5 錢荒",C.red]],sp.level,"bp",1,"近 90 日")}
+    ${spark("spread",sp.series,[[0,"0",C.green],[5,"5",C.red]],sp.level,"bp",1,"近 90 日")}
     <ul class="lights">
-      ${light(by.tail.level,"尾部利率 − SRF 天花板",fmt(by.tail.value,1,1)+" bp")}
-      ${light(by.reserves.level,"銀行準備金",fmt(by.reserves.value,2)+" 兆")}
-      ${light(by.rrp.level,"隔夜逆回購",fmt(by.rrp.value*10,0)+" 億")}
+      ${light(by.tail.level,"最急借款人多付",fmt(by.tail.value,1,1)+" bp","","tail")}
+      ${light(by.reserves.level,"銀行準備金",fmt(by.reserves.value,2)+" 兆","","reserves")}
+      ${light(by.rrp.level,"閒錢緩衝",fmt(by.rrp.value*10,0)+" 億","隔夜逆回購","rrp")}
     </ul>
   </article>
   <article class="card sig">
-    <h3><i>02</i>補水</h3>
-    <div class="ans"><span class="word ${refillLv}">${q2[0]}</span><span class="why">${q2[1]}</span></div>
-    <div class="main"><span>RMP 四週增持</span><b class="num">${fmt((rm.value||0)*10,0,1)}<small>億美元</small></b></div>
+    <h3>補水${dt(rm)}</h3>
+    <div class="ans"><span class="word ${rm.level}">${q2[0]}</span><span class="why">${q2[1]}</span></div>
+    <div class="main"><span>聯儲四週淨買債</span><b class="num">${fmt((rm.value||0)*10,0,1)}<small>億美元</small></b></div>
     ${gauge(rm,0,[[2,"20億"],[20,"200億"]])}
-    ${spark("tga",by.tga.series,[[8500,"目標 8,500",C.cyan]],by.tga.level,"億美元",0,"TGA 餘額",10)}
+    ${spark("tga",tga.series,[[tga.yearend*10,fmt(tga.yearend*10,0),C.mute]],tga.level,"億美元",0,"財政部帳戶餘額（TGA）",10)}
     <ul class="lights">
-      ${light(tgaLeft>0?"yellow":"green","TGA 距年底目標",tgaLeft>0?"還要放 "+fmt(tgaLeft,0)+" 億":"已達標")}
-      ${light(by.tga.level,"TGA 四週變化",fmt((by.tga.value||0)*10,0,1)+" 億")}
-      ${light(by.srf.level,"SRF 緊急窗口用量",fmt((by.srf.value||0)*10,0)+" 億")}
+      ${light("gray","財政部假設的年底餘額",fmt(tga.yearend*10,0)+" 億")}
+      ${light(by.tga.level,"財政部帳戶四週變化",fmt((by.tga.value||0)*10,0,1)+" 億","","tga")}
+      ${light(by.srf.level,"緊急窗口借款",fmt((by.srf.value||0)*10,(by.srf.value||0)<.1?2:0)+" 億","SRF","srf")}
     </ul>
   </article>
   <article class="card sig">
-    <h3><i>03</i>收復</h3>
+    <h3>金價${dt(gl)}</h3>
     <div class="ans"><span class="word ${gl.level}">${q3[0]}</span><span class="why">${q3[1]}</span></div>
     <div class="main"><span>GLD 收盤</span><b class="num">${fmt(gl.value,2)}<small>美元</small></b></div>
     ${gauge(gl,0)}
-    ${spark("gld",gl.series,[[369,"369",C.yellow],[373,"373",C.green]],gl.level,"美元",2,"近 120 日")}
+    ${spark("gld",gl.series,[[G.pain,"最大痛點 "+G.pain,C.mute],[G.flip,"翻轉 "+G.flip,C.mute]].filter(x=>x[0]),gl.level,"美元",2,"近 120 日")}
     <ul class="lights">
-      ${light(dd.level,"期金距高點回撤",fmt(dd.value,1)+"%")}
-      ${light(by.resid.level,"金價殘差",fmt(by.resid.value,0,1)+" 美元")}
-      ${light(by.cot.level,"投機淨多 / 未平倉",fmt(by.cot.value,0)+"%")}
+      ${light(dd.level,"期金距高點",fmt(dd.value,1)+"%","","drawdown")}
+      ${light(by.resid.level,"扣除利率與美元後",fmt(by.resid.value,1,1)+" 倍標準差","","resid")}
+      ${light(by.cot.level,"投機淨多佔比",fmt(by.cot.value,0)+"%","COMEX","cot")}
     </ul>
   </article>`;
+  if(window.TIP){const U={tail:[1,"bp"],reserves:[1,"兆美元"],rrp:[10,"億美元"],tga:[10,"億美元"],srf:[10,"億美元"],drawdown:[1,"%"],resid:[1,"倍標準差"],cot:[1,"%"]};
+    document.querySelectorAll("#sigs .tipq").forEach(b=>{const k=b.dataset.ind;TIP.bind(b,TIP.ind(by[k],...U[k]))})}
   document.querySelectorAll(".spark").forEach(c=>{
     const id=c.dataset.id,Sx=by[id].series,svg=c.querySelector("svg"),cur=c.querySelector(".cur"),tl=c.querySelector(".tipL"),d=+c.dataset.d,u=c.dataset.unit,def=tl.textContent,mul=+c.dataset.mul||1;
     svg.addEventListener("pointermove",e=>{
@@ -132,28 +124,29 @@ function render(D){
     svg.addEventListener("pointerleave",()=>{cur.setAttribute("opacity","0");tl.textContent=def});
   });
 
+  const ST=window.BORROW&&(BORROW.alerts||[]).find(a=>a.id==="settle");if(ST&&!D.alerts.some(a=>a.id==="settle")) D.alerts=[...D.alerts,ST];   // 國債結算日與日曆同頁
   $("#alcount").innerHTML=`<b>${D.alerts.filter(a=>a.on).length}</b> / ${D.alerts.length} 觸發`;
-  $("#alerts").innerHTML=[...D.alerts].sort((a,b)=>b.on-a.on).map(a=>`<div class="al">
+  $("#alerts").innerHTML=[...D.alerts].sort((a,b)=>b.on-a.on||(a.kind==="good")-(b.kind==="good")).map(a=>`<div class="al">
     <div><span class="tag ${a.on?a.kind:""}">${a.on?"觸發中":"未觸發"}</span></div>
     <div class="n">${esc(a.name)}</div><div class="r">${esc(a.rule)}</div><div class="c">${esc(a.now)}</div></div>`).join("");
-  const NM={SOFR:"SOFR",SOFR99:"SOFR 尾部",IORB:"IORB",DFEDTARU:"目標利率",RRPONTSYD:"逆回購",WRESBAL:"銀行準備金",WTREGEN:"TGA 週資料",DFII10:"TIPS",RPONTSYD:"SRF",WSHOBL:"聯儲短債"};
-  if(D.stale&&D.stale.length){const e=$("#errs");e.className="stale";e.textContent="資料停更："+D.stale.map(k=>NM[k]||k).join("、")+"，相關燈號可能失準";}
+  if(window.TIP) TIP.fold($("#alerts"),Math.max(1,D.alerts.filter(a=>a.on).length));
+  if(D.stale&&D.stale.length){const e=$("#errs");e.className="stale";e.textContent="資料停更："+D.stale.join("、")+"，相關燈號可能失準";}
 }
 
 /* ═════ 歷次錢荒對照 ═════ */
 function hist(H,D){
   const LW=window.LightweightCharts;
   if(!LW||!H){$("#tv").innerHTML='<p style="color:var(--mute);padding:20px">圖表資料載入失敗</p>';return}
-  const livePhase=PHN[D?D.phase:1];
+  const LV=H.live,livePhase=LV.phase;
   const eps=H.episodes;
-  let sym="NQ",sel=null;
+  let sym="GC",sel=null;
 
   // 每日 → 階段（游標讀值用）
   const phaseAt=d=>{
     // 週線：該週 [週一, 週日] 與色帶有重疊即算；日線：精確落在區間內
     const e=WEEK?addDays(d,6):d;
     for(const b of H.bands) if(e>=b.from&&d<=b.to) return b.phase;
-    const L=eps.find(e=>e.live);if(L&&d>=L.crunch[0]) return "live";
+    if(livePhase!=="normal"&&d>=LV.since) return "live";
     return null;
   };
   const spMap=new Map(H.spread),spIdx=new Map(H.spread.map((r,k)=>[r[0],k]));
@@ -258,11 +251,11 @@ function hist(H,D){
       const touch=!WEEK&&n&&spIdx.get(n.from)===spIdx.get(b.to)+1;
       out.push({from:b.from,to:b.to,toNext:touch?n.from:null,color:PH[b.phase].c})});
     eps.forEach(e=>{
-      if(e.live){out.push({from:e.crunch[0],to:"9999",color:PH[livePhase].c,live:true,label:"本次",row:0});return}
       const end=(e.recover||e.refill||e.crunch)[1];
       row=(e.crunch[0]<lastEnd)?1-row:0;lastEnd=end;
-      out.push({from:e.crunch[0],to:e.crunch[0],color:PH.crunch.c,label:e.name,row:row,mark:true,sel:sel===e.key});
+      out.push({from:e.crunch[0],to:e.crunch[0],color:PH.crunch.c,label:e.live?"本次":e.name,row:row,mark:true,sel:sel===e.key});
     });
+    if(livePhase!=="normal") out.push({from:LV.since,to:"9999",color:PH[livePhase].c,live:true});   // 目前階段延伸到圖右緣
     // 標籤錨點只畫標籤（寬度 0 的色帶不畫底色）
     return out.map(o=>o.mark?{...o,color:o.color,to:o.from,labelOnly:true}:o);
   }
@@ -275,8 +268,8 @@ function hist(H,D){
       const placed=[];
       this.items.forEach(b=>{
         const x=this.x(b.from,-1);if(x===null) return;
-        const fs=13*vr;ctx.font=`600 ${fs}px "Noto Sans TC", sans-serif`;
-        const tw=ctx.measureText(b.label).width,pad=6*hr,x0=Math.round(x*hr),wd=tw+pad*2;
+        const PW=this.chart.timeScale().width()*hr,fs=13*vr;ctx.font=`600 ${fs}px "Noto Sans TC", sans-serif`;
+        const tw=ctx.measureText(b.label).width,pad=6*hr,wd=tw+pad*2,x0=Math.min(Math.round(x*hr),Math.round(PW-wd));
         let row=0;while(placed.some(p=>p.row===row&&x0<p.x1+4*hr&&x0+wd>p.x0)) row++;
         placed.push({row,x0,x1:x0+wd});
         const y=(10+row*24)*vr;
@@ -300,9 +293,9 @@ function hist(H,D){
     table();overlay();legend(null);
   }
   const symName=k=>(H.symbols.find(s=>s.key===k)||{}).name||k;
-  const symShort={NQ:"NQ",ES:"ES",GC:"黃金"};
+  const symShort={NQ:"納指 100",ES:"S&amp;P 500",GC:"黃金"};
 
-  $("#symtab").innerHTML=H.symbols.map(s=>`<button data-k="${s.key}" aria-pressed="false">${symShort[s.key]||s.key}</button>`).join("");
+  $("#symtab").innerHTML=[...H.symbols].sort((a,b)=>(b.key==="GC")-(a.key==="GC")).map(s=>`<button data-k="${s.key}" aria-pressed="false">${symShort[s.key]||s.key}</button>`).join("");
   $("#symtab").addEventListener("click",e=>{const b=e.target.closest("button");if(b) setSym(b.dataset.k)});
 
   // 事件快捷
@@ -333,8 +326,8 @@ function hist(H,D){
     const ph=phaseAt(d),dg=sym==="GC"?1:2;
     const pl=ph==="live"?{n:"本次・"+PH[livePhase].n,c:PH[livePhase].c}:ph?PH[ph]:null;
     const s=WEEK?(spRows.find(x=>x[0]===d)||[])[1]:spMap.get(d);
-    $("#ohlc").innerHTML=`<span><b>${symShort[sym]}</b> ${md(d)}${WEEK?" 週":""}</span><span>開 <b>${fmt(o,dg)}</b></span><span>高 <b>${fmt(h,dg)}</b></span><span>低 <b>${fmt(l,dg)}</b></span><span>收 <b>${fmt(c,dg)}</b></span>`+
-      (s!==undefined?`<span>SOFR−IORB <b style="color:${s>5?C.red:s>0?C.yellow:C.ink}">${fmt(s,0,1)} bp</b></span>`:"")+
+    $("#ohlc").innerHTML=`<span><b>${symShort[sym]}期貨</b> ${md(d)}${WEEK?" 週":""}</span><span>開 <b>${fmt(o,dg)}</b></span><span>高 <b>${fmt(h,dg)}</b></span><span>低 <b>${fmt(l,dg)}</b></span><span>收 <b>${fmt(c,dg)}</b></span>`+
+      (s!==undefined?`<span>隔夜資金利差 <b style="color:${s>5?C.red:s>0?C.yellow:C.ink}">${fmt(s,0,1)} bp</b></span>`:"")+
       (pl?`<span class="ph" style="color:${pl.c};background:${pl.c}1f">${pl.n}</span>`:"");
   }
   chart.subscribeCrosshairMove(legend);
@@ -343,13 +336,13 @@ function hist(H,D){
   function table(){
     $("#eps").innerHTML=eps.map(e=>{
       const s=(e.stats||{})[sym]||{};
-      const dots=["crunch","refill","recover"].map(k=>`<i style="${e[k]||(e.live&&k===livePhase)?`background:${PH[k].c}`:""}" title="${PH[k].n}"></i>`).join("");
-      const rng=e.live?`${md(e.crunch[0])} 起`:`${md(e.crunch[0])} – ${md((e.recover||e.refill||e.crunch)[1])}`;
+      const dots=["crunch","refill","recover"].map(k=>`<i style="${e[k]?`background:${PH[k].c}`:""}" title="${PH[k].n}"></i>`).join("");
+      const rng=e.live?`${md(e.crunch[0])}${livePhase==="recover"?` – ${md(e.crunch[1])}`:" 起"}`:`${md(e.crunch[0])} – ${md((e.recover||e.refill||e.crunch)[1])}`;
       return `<tr data-k="${e.key}" class="${e.live?"nowrow":""} ${sel===e.key?"sel":""}" tabindex="0">
         <td><span class="nm" style="${e.live?"color:var(--acc)":""}">${esc(e.name)}</span><span class="dt">${rng}</span></td>
         <td><span class="ph">${dots}</span></td>
         <td class="num">${fmt(e.peak,0,1)}<span class="na" style="font-size:14px"> bp</span></td>
-        <td>${pct(s.during)}</td><td>${pct(s.dd)}</td><td>${e.live?'<span class="na">進行中</span>':pct(s.after)}</td></tr>`;
+        <td>${pct(s.during)}</td><td>${pct(s.dd)}</td><td>${e.live?`<span class="na">${livePhase==="recover"?"未滿":"進行中"}</span>`:pct(s.after)}</td></tr>`;
     }).join("");
   }
   $("#eps").addEventListener("click",e=>{const r=e.target.closest("tr");if(r){focus(r.dataset.k);$("#tv").scrollIntoView({behavior:"smooth",block:"center"})}});
@@ -385,17 +378,17 @@ function hist(H,D){
       if(live||on) g+=`<circle cx="${X(lp[0])}" cy="${Y(lp[1])}" r="4.5" fill="${col}"/><text x="${Math.min(X(lp[0])+8,W-R-60)}" y="${Y(lp[1])-8}" fill="${col}" font-size="13" font-weight="600" font-family="Noto Sans TC">${esc(live?"本次 第"+(lp[0])+"日":l.e.name)}</text>`;
     });
     $("#ov").innerHTML=`<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="各次錢荒對齊疊圖">${g}</svg>`;
-    $("#ovt").textContent=`${symShort[sym]} 各次錢荒疊圖`;
-    $("#ovlg").innerHTML=`<span style="color:var(--acc)">━ 本次</span>　<span style="color:var(--ink)">━ 選取事件</span>　<span>━ 其他事件</span>　0% = 錢荒前一日收盤`;
+    $("#ovt").innerHTML=`${symShort[sym]}期貨各次錢荒疊圖`;
+    $("#ovlg").innerHTML=`<span style="color:var(--acc)">━ 本次</span>　<span style="color:var(--ink)">━ 選取事件</span>　<span>━ 其他事件</span>　<span style="white-space:nowrap">0% = 錢荒前一日收盤</span>`;
   }
 
 
-  setSym("NQ");
+  setSym("GC");
   chart.timeScale().fitContent();
   let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>overlay(),150)});
 }
 
 const D=window.DASH,H=window.HIST;
-if(D) render(D);
+if(D){try{render(D)}catch(e){console.error(e);$("#errs").className="stale";$("#errs").textContent="訊號區載入失敗："+e.message}}
 hist(H,D);
 })();

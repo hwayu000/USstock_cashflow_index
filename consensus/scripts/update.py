@@ -13,7 +13,7 @@ import bl
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "scripts"))
-import hizone  # noqa: E402
+import hizone, yh  # noqa: E402
 DATA_DIR = os.path.join(ROOT, "data")
 STATE = os.path.join(DATA_DIR, "state.json")
 SNAP = os.path.join(DATA_DIR, "snapshots.json")
@@ -25,21 +25,22 @@ CBOE_API_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWeb
 BTN_TEXT = "開共識崩塌雷達"
 
 # ── 判定規則（先寫定再回測，不依結果調整）──
-PCT_WINDOW = 1260       # 百分位回看 5 年：節目說 SKEW 150–160 約在 90% 高位，5 年窗 155 = 89.8
+PCT_WINDOW = 1260       # 百分位回看 5 年
 PCT_MIN = 252
 FLIP_RATIO = 1.0        # VIX ≥ VIX3M：翻轉定價落在前端
 FLIP_MULT = 1.25        # VIX ≥ 前 20 日中位數 ×1.25
 RECOVER_DROP = 0.85     # VIX ≤ 高點 ×0.85：翻轉結束，進入回落
 DONE_EXCESS = 0.25      # 超額回到 25% 以內（兩個半衰期）：回落結束
-SKEW_HOT = 90           # 節目口徑
+SKEW_HOT = 90
 SYNC_HOT = 75
 GEX_LOW = 25
 QUIET = 35
 BT_FROM = "2015-06-20"  # DSPX 自 2014-06 起，再加 1 年百分位暖機
 HORIZON = 21
 STALE_DAYS = 5          # 來源最新日期落後超過此天數視為停更（涵蓋週末加假日）
-PHASES = ["", "翻轉前", "翻轉過程", "恐慌回落"]
+PHASES = ["", "沒有恐慌事件", "恐慌中", "恐慌消退"]
 CBOE = "https://cdn.cboe.com/api/global/us_indices/daily_prices/"
+CBOE_FIX = {("SPX", "2019-02-28"): 2784.49}   # 官方檔誤植前一日收盤；FRED、Yahoo、SqueezeMetrics 皆為 2784.49
 YH_MAP = {"VIX": "^VIX", "VIX9D": "^VIX9D", "VIX3M": "^VIX3M", "SKEW": "^SKEW", "DSPX": "^DSPX", "SPX": "^GSPC"}  # COR3M 在 Yahoo 沒有歷史
 
 
@@ -71,23 +72,19 @@ def cboe(sym):
     for r in rows[1:]:
         try:
             m, d, y = r[0].split("/")
-            out[f"{y}-{m}-{d}"] = float(r[col])
+            v = float(r[col])
+            if v > 0 and datetime(int(y), int(m), int(d)).weekday() < 5:   # 官方檔偶有 0 值與週日列
+                out[f"{y}-{m}-{d}"] = CBOE_FIX.get((sym, f"{y}-{m}-{d}"), v)
         except (ValueError, IndexError):
             pass
     return out
 
 
 def yahoo(sym, rng="10y"):
-    j = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range={rng}&interval=1d"))
-    r = j["chart"]["result"][0]
-    q = r["indicators"]["quote"][0]
-    off = r["meta"].get("gmtoffset", 0)  # 韓股 00:00 KST 用 UTC 會落到前一天
-    out = []
-    for t, o, h, l, c in zip(r["timestamp"], q["open"], q["high"], q["low"], q["close"]):
-        if None in (o, h, l, c):
-            continue
-        out.append([datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d"), round(o, 2), round(h, 2), round(l, 2), round(c, 2)])
-    return out
+    n = {"10y": 3653, "1mo": 35}[rng]
+    start = (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d")
+    rows = yh.closed(yh.daily(sym, start), close_utc=7 if sym == "^KS11" else 21)   # 只收已收盤的日線
+    return [[r["d"]] + [round(r[k], 2) for k in "ohlc"] for r in rows if None not in (r["o"], r["h"], r["l"])]
 
 
 def naver_kospi():
@@ -149,19 +146,8 @@ def cboe_pc(cache, max_fetch=40):
 
 
 def yahoo_ohlcv(sym, start="2005-01-01"):
-    """含成交量的日線；美東當日尚未收盤的那根不收（成交量不完整）。"""
-    p1 = int(datetime.strptime(start, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
-    j = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?period1={p1}&period2={int(time.time())}&interval=1d"))["chart"]["result"][0]
-    q, off = j["indicators"]["quote"][0], j["meta"].get("gmtoffset", 0)
-    rows = []
-    for i, t in enumerate(j["timestamp"]):
-        if None in (q["open"][i], q["high"][i], q["low"][i], q["close"][i]):
-            continue
-        rows.append([datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d"), q["open"][i], q["high"][i], q["low"][i], q["close"][i], q["volume"][i]])
-    ny = datetime.now(timezone.utc) + timedelta(seconds=off)
-    if rows and rows[-1][0] == ny.strftime("%Y-%m-%d") and (ny.hour, ny.minute) < (16, 30):
-        rows.pop()
-    return rows
+    """含成交量的日線；當日尚未收盤的那根不收（成交量不完整）。"""
+    return [[r[k] for k in "dohlcv"] for r in yh.closed(yh.daily(sym, start)) if None not in (r["o"], r["h"], r["l"])]
 
 
 def epu_daily():
@@ -357,7 +343,7 @@ def options():
     """SPX 延遲報價 → 7／14／30 日分布與第二峰。"""
     J = json.loads(get("https://cdn-api.cboe.com/api/global/delayed_quotes/options/_SPX.json", deadline=180))
     D = J["data"]
-    asof = (J.get("timestamp") or "")[:10] or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    asof = D["last_trade_time"][:10]   # 報價所屬交易日（美東）；timestamp 是 UTC，收盤後常已跨日
     now = datetime.strptime(asof, "%Y-%m-%d")
     exp = defaultdict(lambda: {"C": {}, "P": {}})
     for o in D["options"]:
@@ -407,7 +393,7 @@ def options():
         picks.append({"tgt": tgt, "exp": "20" + key[1], "dte": dte, "F": round(F, 1), "atm": round(math.sqrt(atm / (dte / 365)) * 100, 1),
                       "k2": None if k2 is None else round(k2), "p5": Pat(F * 0.95), "p10": Pat(F * 0.90), "p15": Pat(F * 0.85),
                       "den": [[round(K), round(q * 1e5, 3), round(P, 4)] for K, q, P in den[::2]]})
-    return {"spot": S, "asof": J.get("timestamp"), "exps": picks}
+    return {"spot": S, "asof": asof, "exps": picks}
 
 
 def load_prior(path, prefix=""):
@@ -643,8 +629,8 @@ def main():
     alerts = [
         alert("hi", "指數進入高區", "共識崩塌指數 ≥ 75", L["score"] is not None and L["score"] >= 75, sc),
         alert("mid", "指數偏高", "共識崩塌指數 ≥ 60", L["score"] is not None and L["score"] >= 60, sc),
-        alert("flip", "翻轉觸發", "VIX ≥ VIX3M 且 VIX ≥ 前 20 日中位數 ×1.25", L["st"] == 1, f"VIX/VIX3M {L['ratio']:.2f}"),
-        alert("recover", "進入恐慌回落", "VIX ≤ 事件高點 ×0.85", L["st"] == 2, "未在事件中" if not L["peak"] else f"VIX {L['VIX']:.2f}／門檻 {L['peak'] * RECOVER_DROP:.2f}", "good"),
+        alert("flip", "恐慌事件開始", "VIX ≥ VIX3M 且 VIX ≥ 前 20 日中位數 ×1.25", L["st"] == 1, f"VIX/VIX3M {L['ratio']:.2f}"),
+        alert("recover", "恐慌開始消退", "VIX ≤ 事件高點 ×0.85", L["st"] == 2, "未在事件中" if not L["peak"] else f"VIX {L['VIX']:.2f}／門檻 {L['peak'] * RECOVER_DROP:.2f}", "good"),
         alert("peak2", "定價分布出現第二峰", "下方局部高點 ≥ 主峰 3%、谷深 ≥ 20%，兩種帶寬都成立", bool(k2s), "、".join(k2s) or "未出現"),
     ]
     if gs and not gs_stale:
@@ -791,13 +777,13 @@ def notify(out):
     nx = None
     if ph == 2 and s.get("peak"):
         gate = s["peak"] * RECOVER_DROP
-        nx = (f"進入恐慌回落：VIX ≤ {gate:.2f}（高點 {s['peak']:.2f} ×0.85）", (s["peak"] - s["vix"]) / (s["peak"] - gate))
+        nx = (f"進入恐慌消退：VIX ≤ {gate:.2f}（高點 {s['peak']:.2f} ×0.85）", (s["peak"] - s["vix"]) / (s["peak"] - gate))
     elif ph == 3 and s.get("peak") and s.get("evBase") is not None:
         gate = s["evBase"] + .25 * (s["peak"] - s["evBase"])
-        nx = (f"回落完成：VIX ≤ {gate:.2f}（超額回到高點時的 25%）", (s["peak"] - s["vix"]) / (s["peak"] - gate))
+        nx = (f"事件結束：VIX ≤ {gate:.2f}（超額回到高點時的 25%）", (s["peak"] - s["vix"]) / (s["peak"] - gate))
     elif ph == 1 and s.get("vix3m") and s.get("base"):
         gate = max(s["vix3m"], 1.25 * s["base"])
-        nx = (f"翻轉觸發：VIX ≥ {gate:.2f}（高於 VIX3M 且 ≥ 20 日中位數 ×1.25）", s["vix"] / gate)
+        nx = (f"VIX 收盤到 {gate:.2f} 才算恐慌（高於 VIX3M，且達 20 日中位數的 1.25 倍）", s["vix"] / gate)
     lines += ["", f"VIX <b>{s['vix']:.2f}</b>（5 年第 {s['vixp']:.0f} 百分位）" if s.get("vixp") is not None else f"VIX {s['vix']:.2f}"]
     if nx:
         lines += [f"<b>下一步</b>　{E(nx[0])}", f"<code>{'▰' * round(max(0, min(1, nx[1])) * 20)}{'▱' * (20 - round(max(0, min(1, nx[1])) * 20))}</code> {round(max(0, min(1, nx[1])) * 100)}%"]

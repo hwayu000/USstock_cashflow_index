@@ -72,3 +72,69 @@ b,strong,td,.num{font-feature-settings:"tnum" 1}
 .tipbox .dn{color:var(--red,#e30613)}.tipbox .up{color:var(--green,#00875a)}
 
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
+
+/* 五個分頁在手機均分寬度 */
+@media(max-width:480px){.bar .brand{width:100%;gap:8px}.tabs{display:flex;flex:1;min-width:0;gap:0}.tabs a{flex:1 1 auto;text-align:center;padding:5px 2px;font-size:14px}}
+
+/* 結算月曆 */
+.calwrap{padding:18px 18px 8px}
+.callg{display:flex;flex-wrap:wrap;gap:6px 18px;font:600 14px var(--cjk);color:var(--mute);margin-bottom:14px}
+.callg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.months{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+@media(max-width:1000px){.months{grid-template-columns:minmax(0,1fr)}}
+.mon h4{margin:0 0 8px;font:900 18px var(--cjk);display:flex;justify-content:space-between;align-items:baseline}
+.mon h4 small{font:600 13px var(--mono2);color:var(--mute)}
+.mg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.mg .wd{font:700 12px var(--cjk);color:var(--dim);text-align:center;padding-bottom:2px}
+.dc{position:relative;height:64px;border-radius:6px;background:var(--well,#f6f7f9);border:1px solid transparent;padding:4px 5px;cursor:default;display:flex;flex-direction:column;justify-content:space-between;font:inherit;text-align:left;color:var(--ink)}
+.dc.x{background:transparent}
+.dc.past{opacity:.35}
+.dc b{font:700 13px var(--sans);font-feature-settings:"tnum" 1;color:var(--mute)}
+.dc.has{cursor:pointer;background:#fff;border-color:var(--edge,rgba(15,17,20,.075));box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.dc.has:hover{border-color:var(--ink2)}
+.dc.today b{color:#fff;background:var(--ink);border-radius:4px;padding:0 4px;align-self:flex-start}
+.dc.hot{box-shadow:inset 0 0 0 2px var(--red),0 1px 2px rgba(16,24,40,.05)}
+.dc.sel{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.dc .st{display:flex;align-items:flex-end;gap:2px;height:34px}
+.dc .st u{display:block;flex:1;border-radius:2px 2px 0 0;min-height:2px}
+.dc .st u.c{background:var(--ink)}.dc .st u.b{background:#9aa3ad}
+.dc .st u.e{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.75) 0 2px,transparent 2px 5px)}
+.dc .ob{position:absolute;right:5px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--amber,#d69600)}
+.cdet{margin-top:16px;padding:14px 16px;border-radius:8px;background:var(--well,#f6f7f9)}
+.cdet h4{margin:0 0 6px;font:900 17px var(--cjk);display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+.cdet h4 span{font:600 14px var(--sans);font-feature-settings:"tnum" 1;color:var(--mute)}
+.cdet h4 span b{color:var(--ink)}
+.cdet ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.cdet li{font:600 14px var(--cjk);background:#fff;border:1px solid var(--edge,rgba(15,17,20,.075));border-radius:999px;padding:3px 10px}
+.cdet li.e{color:var(--mute)}
+.cdet .obs{margin:8px 0 0;font:600 14px var(--cjk);color:#946000}
+#stlm{display:none}
+@media(max-width:700px){#stlm{display:inline-flex;margin-bottom:14px}.mon.off{display:none}.mon h4{margin-top:0}}
+
+/* 說明鈕：可按範圍 40px，外觀不變 */
+.tipq{position:relative;z-index:1}
+.tipq::after{content:"";position:absolute;inset:-11px;border-radius:50%}
+.tipbox .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px}
+.tipbox .dot.green{background:#00875a}.tipbox .dot.yellow{background:#d69600}.tipbox .dot.red{background:#e30613}
+.lights li small{font:600 14px var(--sans);color:var(--mute);margin-left:6px;white-space:nowrap}
+.lights li .tipq{width:18px;height:18px;font-size:11px;margin-left:0}
+
+/* 手機長清單收合 */
+.foldb{display:none}
+@media(max-width:700px){
+  :not(.open)>.xt{display:none !important}
+  .foldb{display:block;width:100%;margin:10px 0 0;padding:12px 0;border:1px solid var(--edge2);border-radius:10px;background:#fff;color:var(--ink);font:700 15px var(--cjk);cursor:pointer}
+  .alcard+.foldb{margin-top:12px}
+  .foldb:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+  /* 頂列：只固定分頁那一排，更新時間與錨點隨頁面捲走 */
+  .bar,.bar .in{display:contents}
+  .bar .brand{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.97);padding:10px 16px;border-bottom:1px solid var(--edge2)}
+  .bar .live{display:inline-flex;margin:12px 16px 0}
+  .bar nav{margin:10px 16px 0;flex-wrap:wrap;justify-content:flex-start}
+  [id]{scroll-margin-top:72px}
+
+  /* 分區表：手機留區間與兩個跌幅 */
+  .calt th:nth-child(2),.calt td:nth-child(2),.calt th:nth-child(5),.calt td:nth-child(5){display:none}
+  .calt th{white-space:normal}
+}

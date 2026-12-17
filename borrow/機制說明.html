@@ -52,17 +52,17 @@ a{color:inherit}
 <div class="bar"><div class="in"><b>借錢成本機制說明</b><a href="index.html">← 回雷達</a></div></div>
 <div class="wrap">
   <h1>錢沒有不見<br>是變貴了</h1>
-  <p class="lead">方法收斂自兩支財經節目：一支拆解隔夜資金、國債結算日與 AI 借錢成本，一支從 CoreWeave 的債看輝達的反彈。共同結論是債市比股市先反映壓力，要看借錢的價格，而不是只看錢夠不夠。</p>
+  <p class="lead">銀行體系的錢夠用，低評等公司借錢還是可能變得很貴。信用債的利差往往先反映壓力，所以除了看錢夠不夠，也要看借錢的價格。</p>
 
   <section>
     <div class="sh"><span>01</span><h2>機制</h2></div>
     <div class="chain">
-      <div><h3><i>1</i>管道沒有炸</h3><p>11/3 SOFR − IORB 峰值 +7bp，常備回購單日最多 1.04 億美元；2025/10/31 是 +32bp、504 億。差兩個數量級，震中不在國債市場。</p></div>
-      <div><h3><i>2</i>準備金帳本</h3><p>準備金變動 ＝ 聯準會證券變動 − TGA 變動 − 逆回購變動 − 流通現金變動。10/7–10/28 準備金少 1,268 億、TGA 多 1,298 億，低點來自財政部攢現金。</p></div>
-      <div><h3><i>3</i>結算日才抽錢</h3><p>拍賣日不交錢，結算日才從準備金拿走。逆回購只剩 3.31 億，緩衝用完，壓力集中在 11/30、12/15、12/31 這類大額結算日。</p></div>
-      <div><h3><i>4</i>短端領漲＝加息重估</h3><p>11/9 到 11/13，2 年期升 32bp、10 年期升 27bp，隱含通脹下降。短端升得比長端多，是市場在重估加息，不是國債發太多。</p></div>
-      <div><h3><i>5</i>借錢成本＝無風險＋利差</h3><p>11/19 同樣 4.86% 的 5 年期美債，投資級借錢成本 5.80%，CCC 級 18.47%。美債降 12bp 時，高收益利差擴 29bp、CCC 擴 45bp，降息的好處被利差吃掉。</p></div>
-      <div><h3><i>6</i>債市先於股市</h3><p>CoreWeave 的 CDS 比美債衝高早約 4 週。大陽線是不是底，只問下跌的原因撤掉沒有；原因是債，就看債。</p></div>
+      <div><h3><i>1</i>先排除管道</h3><p>隔夜資金缺不缺，看 SOFR − IORB 與常備回購用量。2025/10/31 是 +32bp、504 億美元，2026/11/30 是 +13bp、417 億美元，隔天用量就回落。</p></div>
+      <div><h3><i>2</i>準備金帳本</h3><p>準備金變動 ＝ 聯準會證券變動 − TGA 變動 − 逆回購變動 − 流通現金變動。2026/10/7 到 10/28 的週三水位，準備金少 1,268 億，TGA 多 1,298 億，幾乎是一對一。</p></div>
+      <div><h3><i>3</i>結算日才抽錢</h3><p>拍賣日不交錢，結算日才從準備金拿走。逆回購餘額偏低時沒有緩衝，月底與大額結算日的資金利率容易跳升。</p></div>
+      <div><h3><i>4</i>短端領漲＝加息重估</h3><p>2026/11/9 到 11/13，2 年期升 32bp、10 年期升 27bp。短端升得比長端多，通常反映市場重估升息，而不是國債供給。</p></div>
+      <div><h3><i>5</i>借錢成本＝無風險＋利差</h3><p>2026/11/19 的 5 年期美債 4.86%，加上利差後，投資級約 5.80%，CCC 級約 18.47%。11/13 到 11/19 美債降 12bp，高收益利差擴 29bp、CCC 擴 45bp，利率下降的好處被利差抵銷。</p></div>
+      <div><h3><i>6</i>看債判斷股</h3><p>指數在高區時，之後 21 日美股出現超過 10% 回撤的比例高於平常，數字列在下方。</p></div>
     </div>
   </section>
 
@@ -92,43 +92,26 @@ a{color:inherit}
   </section>
 
   <section>
-    <div class="sh"><span>04</span><h2>節目判讀的回測</h2></div>
+    <div class="sh"><span>04</span><h2>回測結果</h2></div>
     <ul id="obs"></ul>
   </section>
 
   <section>
-    <div class="sh"><span>05</span><h2>節目數字查核</h2></div>
-    <div class="tbl"><table>
-      <thead><tr><th>節目說法</th><th>查核結果</th><th>判定</th></tr></thead>
-      <tbody>
-        <tr><td>11/30 月末結算 2,180 億美元</td><td>TreasuryDirect：2 年 690、9 年 8 個月抗通膨債 190、20 年 160、5 年 700、7 年 440，合計 2,180 億</td><td class="tagv ok">相符</td></tr>
-        <tr><td>11/27 浮動利率債 280 億</td><td>TreasuryDirect 1 年 11 個月浮動利率債 280 億，11/27 結算</td><td class="tagv ok">相符</td></tr>
-        <tr><td>11/10–13 10 年期 4.88% → 5.15%、2 年期 4.56% → 4.88%</td><td>財政部：11/9 收 4.88%／4.56%，11/13 收 5.15%／4.88%</td><td class="tagv ok">相符（起點為 11/9 收盤）</td></tr>
-        <tr><td>11/19 5 年期美債 4.86%</td><td>財政部 11/19 收 4.86%</td><td class="tagv ok">相符</td></tr>
-        <tr><td>11/20 VIX 收 35.89、S&amp;P 500 單週 −8.61%、輝達單日 −14%</td><td>VIX 35.89；SPX 7,561.67 → 6,910.39（−8.61%）；NVDA 145.98 → 125.53（−14.0%）</td><td class="tagv ok">相符</td></tr>
-        <tr><td>市場流傳年底再發 3,100 億淨債</td><td>節目自行否定，以財政部季度融資計畫計算剩 1,514 億</td><td class="tagv warn">節目已更正</td></tr>
-        <tr><td>CoreWeave 五年 CDS 1,194.5bp</td><td>字幕自標口誤，沒有更正值；另一支節目寫 10/15 約 1,194bp（盤中）</td><td class="tagv warn">無法核實</td></tr>
-      </tbody>
-    </table></div>
-  </section>
-
-  <section>
-    <div class="sh"><span>06</span><h2>未納入與原因</h2></div>
+    <div class="sh"><span>05</span><h2>未納入與原因</h2></div>
     <ul>
-      <li><b>單一公司 CDS 與債券殖利率：</b>節目的企穩線是 CoreWeave 五年 CDS 回到 900–1,000bp 以下、2031 年債殖利率 12% 以下。兩者都沒有免費可靠來源，列在頁面觀察欄，需自行查。</li>
-      <li><b>ICE 信用利差：</b>CCC 回到 12.15% 以下的企穩線保留為觀察卡。FRED 只給近 3 年且需 API 金鑰，因此不進指數。</li>
-      <li><b>股漲債不跟：</b>節目說股漲而利差擴大只是一根陽線。以 QQQ 單日 ≥ +2% 回測不成立，只留作觀察。</li>
-      <li><b>估值情景與通脹錯配：</b>輝達本益比三情景、能源 CPI 基期效應屬單一公司或月度推演，不適合每日指標。</li>
+      <li><b>單一公司 CDS 與債券殖利率：</b>沒有免費可靠的每日來源，不納入。</li>
+      <li><b>ICE 信用利差：</b>FRED 只提供近 3 年，不夠算 5 年百分位，因此只放觀察卡。CCC 的參考線 12.15% 是 2026/10/1 的水準。</li>
+      <li><b>股漲債不跟：</b>QQQ 單日 ≥ +2% 而高收益債落後時，後續回撤沒有比較多，只留作觀察。</li>
     </ul>
   </section>
 
   <section>
-    <div class="sh"><span>07</span><h2>資料來源</h2></div>
+    <div class="sh"><span>06</span><h2>資料來源</h2></div>
     <ul>
-      <li><b>Yahoo Finance：</b>HYG、LQD、IEF、QQQ、S&amp;P 500 還原收盤，信用債 ETF 須用含配息的總報酬。</li>
+      <li><b>Yahoo Finance：</b>HYG、LQD、IEF、QQQ、S&amp;P 500 還原收盤，信用債 ETF 須用含配息的總報酬；2012/11/1 漏列的配息依 iShares 官方配息表補上。</li>
       <li><b>美國財政部：</b><a href="https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve" target="_blank" rel="noopener">每日名目與實際殖利率</a>，2006 年起。</li>
       <li><b>TreasuryDirect：</b><a href="https://www.treasurydirect.gov/auctions/upcoming/" target="_blank" rel="noopener">標售公告與結果</a>，依結算日加總。</li>
-      <li><b>FRED（選填）：</b>ICE BofA 高收益、CCC 及以下、投資級 OAS，需 API 金鑰。</li>
+      <li><b>FRED：</b>ICE BofA 高收益、CCC 及以下、投資級 OAS。</li>
     </ul>
     <p>本頁僅供資訊參考，不構成投資建議。</p>
   </section>

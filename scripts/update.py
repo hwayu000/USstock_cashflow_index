@@ -3,17 +3,25 @@
 只用標準庫，本機與 GitHub Actions 皆可直接跑：  py scripts/update.py
 環境變數（選填）：TG_BOT_TOKEN 或 TG_ENV_FILE、TG_CHAT_ID、DASHBOARD_URL、DAILY=1（每天固定推日報）、FORCE_DIGEST=1
 """
-import csv, html, io, json, os, re, sys, time, urllib.request, urllib.parse
+import csv, html, io, json, os, re, sys, time, urllib.error, urllib.request, urllib.parse
 from datetime import datetime, timedelta, timezone
 
 sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gld_levels, history, yh  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data", "data.json")
 STATE = os.path.join(ROOT, "data", "state.json")
 UA = {"User-Agent": "Mozilla/5.0 (gold-liquidity-dashboard)"}
 API_UA = {"User-Agent": "dashboard-bot/1.0"}
 BTN_TEXT = "開黃金錢荒儀表板"
-START = (datetime.now(timezone.utc) - timedelta(days=420)).strftime("%Y-%m-%d")
+_ago = lambda n: (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d")
+START = _ago(420)
+LONG = {"DFII10": _ago(900)}   # 殘差模型要 250 日估計期，加上圖上 90 日
+PHASES = ["平常期", "錢荒期", "補水期", "修復期"]
+DD_2020, DD_2008 = -11.8, -29.7   # 期金收盤對歷史最高收盤：2020-03-18、2008-11-12 當次最深回撤
+REG_DAYS = 250
+TGA_YE = 850   # 財政部 2026-11 季度融資公告（sb0675）假設的 12 月底現金餘額，十億美元；每季公告後更新
 
 
 def get(url, tries=3, deadline=60):
@@ -43,7 +51,7 @@ FRED_DOWN = False  # 斷路器：本輪 FRED 失敗一次就不再嘗試，直�
 def _fred_api(sid, key):
     """官方 API（api.stlouisfed.org，需免費 key）。錯誤訊息不得帶出 key。"""
     url = ("https://api.stlouisfed.org/fred/series/observations?"
-           + urllib.parse.urlencode({"series_id": sid, "api_key": key, "file_type": "json", "observation_start": START}))
+           + urllib.parse.urlencode({"series_id": sid, "api_key": key, "file_type": "json", "observation_start": LONG.get(sid, START)}))
     try:
         js = json.loads(get(url, tries=2, deadline=25))
     except Exception as e:
@@ -70,7 +78,7 @@ def fred(sid):
         except Exception as e:
             print(f"  [warn] {sid} {e}，改試公開 CSV")
     try:
-        txt = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={START}", tries=2, deadline=25)
+        txt = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={LONG.get(sid, START)}", tries=2, deadline=25)
     except Exception:
         FRED_DOWN = True
         raise
@@ -145,18 +153,13 @@ def tsy_csv(kind, year):
 
 def _tips10():
     out = []
-    for y in range(int(START[:4]), datetime.now(timezone.utc).year + 1):
+    for y in range(int(LONG["DFII10"][:4]), datetime.now(timezone.utc).year + 1):
         txt = tsy_csv("daily_treasury_real_yield_curve", y)
         for row in csv.DictReader(io.StringIO(txt)):
             m, d, yy = row["Date"].split("/")
             if row.get("10 YR"):
                 out.append([f"{yy}-{m}-{d}", float(row["10 YR"])])
-    return sorted(x for x in out if x[0] >= START)
-
-
-def _soma_bills():  # 百萬美元（同 FRED WSHOBL）
-    rows = json.loads(get(f"{NYF}/soma/summary.json"))["soma"]["summary"]
-    return [[r["asOfDate"], float(r["bills"]) / 1e6] for r in rows if r["asOfDate"] >= START]
+    return sorted(x for x in out if x[0] >= LONG["DFII10"])
 
 
 ALT = {
@@ -167,11 +170,12 @@ ALT = {
     "IORB": lambda: [[r["effectiveDate"], round(r["targetRateTo"] - 0.10, 2)] for r in _nyrate("unsecured/effr")][::-1],
     "RRPONTSYD": lambda: _nyrp("Reverse Repo"),
     "RPONTSYD": lambda: _nyrp("Repo"),
-    "WSHOBL": _soma_bills,
     "DFII10": _tips10,
 }
 CACHE = os.path.join(ROOT, "data", "cache.json")
-WEEKLY = {"WRESBAL", "WTREGEN", "WSHOBL"}
+LABEL = {"SOFR": "SOFR", "SOFR99": "SOFR 尾部", "IORB": "IORB", "DFEDTARU": "目標利率", "RRPONTSYD": "逆回購", "WRESBAL": "銀行準備金", "WTREGEN": "TGA 週資料",
+         "DFII10": "實際利率", "RPONTSYD": "SRF", "SOMA": "聯儲持有證券", "GC=F": "黃金期貨", "DXY": "美元指數", "GLD": "GLD", "GLDOPT": "GLD 期權鏈", "TGA": "TGA", "COT": "COMEX 持倉"}
+WEEKLY = {"WRESBAL", "WTREGEN"}
 
 
 def series(sid, errs, cache, used):
@@ -194,26 +198,35 @@ def series(sid, errs, cache, used):
     return []
 
 
-YH = {}  # 盤中最高價（算歷史高點用，與影片口徑一致）
+def yahoo(sym, start):
+    """日收盤；尚未收盤的當日不收。"""
+    return [[r["d"], round(r["c"], 2)] for r in yh.closed(yh.daily(sym, start))]
 
 
-def yahoo(sym):
-    j = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=2y&interval=1d"))
-    r = j["chart"]["result"][0]
-    q = r["indicators"]["quote"][0]
+def residuals(gld, dxy, tips):
+    """GLD 日報酬 = a + b1 × 實際利率變動(bp) + b2 × 美元指數日報酬；係數只用前 250 日估，
+    當日殘差除以估計期的殘差標準差。三個來源同一天都有資料才算。回傳 [日期, 標準差倍數, 實際報酬%, 模型報酬%]。"""
+    g, x, t = dict(gld), dict(dxy), dict(tips)
+    ds = sorted(set(g) & set(x) & set(t))
+    R = [(b, (g[b] / g[a] - 1) * 100, (t[b] - t[a]) * 100, (x[b] / x[a] - 1) * 100) for a, b in zip(ds, ds[1:])]
     out = []
-    for t, c, h in zip(r["timestamp"], q["close"], q["high"]):
-        if c is not None:
-            out.append([datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"), round(c, 2)])
-            if h is not None:
-                YH[sym] = max(YH.get(sym, 0), h)
+    for i in range(REG_DAYS, len(R)):
+        w = R[i - REG_DAYS:i]
+        my, m1, m2 = (sum(r[k] for r in w) / REG_DAYS for k in (1, 2, 3))
+        a, b, c = sum((r[2] - m1) ** 2 for r in w), sum((r[3] - m2) ** 2 for r in w), sum((r[2] - m1) * (r[3] - m2) for r in w)
+        p, q = sum((r[2] - m1) * (r[1] - my) for r in w), sum((r[3] - m2) * (r[1] - my) for r in w)
+        det = a * b - c * c
+        b1, b2 = (p * b - q * c) / det, (q * a - p * c) / det
+        fit = lambda r: my + b1 * (r[2] - m1) + b2 * (r[3] - m2)
+        sd = (sum((r[1] - fit(r)) ** 2 for r in w) / (REG_DAYS - 3)) ** .5
+        out.append([R[i][0], round((R[i][1] - fit(R[i])) / sd, 2), round(R[i][1], 2), round(fit(R[i]), 2)])
     return out
 
 
 def cot_gold():
     q = urllib.parse.urlencode({
         "cftc_contract_market_code": "088691",
-        "$order": "report_date_as_yyyy_mm_dd DESC", "$limit": "60",
+        "$order": "report_date_as_yyyy_mm_dd DESC", "$limit": "261",
         "$select": "report_date_as_yyyy_mm_dd,open_interest_all,noncomm_positions_long_all,noncomm_positions_short_all"})
     rows = json.loads(get("https://publicreporting.cftc.gov/resource/6dca-aqww.json?" + q))
     out = []
@@ -225,9 +238,9 @@ def cot_gold():
 
 
 def tga_daily():
-    q = "sort=-record_date&page%5Bsize%5D=400&fields=record_date,account_type,open_today_bal&filter=account_type:eq:Treasury%20General%20Account%20(TGA)%20Opening%20Balance"
+    q = "sort=-record_date&page%5Bsize%5D=400&fields=record_date,account_type,open_today_bal&filter=account_type:eq:Treasury%20General%20Account%20(TGA)%20Closing%20Balance"
     rows = json.loads(get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance?" + q))["data"]
-    return [[r["record_date"], round(float(r["open_today_bal"]) / 1000, 1)] for r in reversed(rows)]  # 十億美元
+    return [[r["record_date"], round(float(r["open_today_bal"]) / 1000, 1)] for r in reversed(rows)]  # 十億美元；收盤餘額也放在這個欄位
 
 
 def asof(series, d):
@@ -262,18 +275,47 @@ def main():
         with open(CACHE, encoding="utf-8") as f:
             cache = json.load(f)
     used = {}
-    s = {k: series(k, errs, cache, used) for k in ["SOFR", "SOFR99", "IORB", "DFEDTARU", "RRPONTSYD", "WRESBAL", "WTREGEN", "DFII10", "RPONTSYD", "WSHOBL"]}
+    s = {k: series(k, errs, cache, used) for k in ["SOFR", "SOFR99", "IORB", "DFEDTARU", "RRPONTSYD", "WRESBAL", "WTREGEN", "DFII10", "RPONTSYD"]}
     with open(CACHE, "w", encoding="utf-8") as f:
         json.dump(cache, f, separators=(",", ":"))
+    try:   # 階段與利差只有這一份；抓不到就沿用上次結果，並標為停更
+        H = history.build()
+    except Exception as e:
+        errs.append(f"歷次對照: {str(e)[:120]}")
+        with open(history.OUT, encoding="utf-8") as f:
+            H = json.load(f)
+    live = H["live"]
     # 停更偵測：日資料超過 6 天、週資料超過 13 天沒有新值
     today = datetime.now(timezone.utc).date()
     stale = [k for k, v in s.items() if not v or
              (today - datetime.strptime(v[-1][0], "%Y-%m-%d").date()).days > (13 if k in WEEKLY else 6)]
-    gold = safe("GC=F", yahoo, "GC=F")
-    dxy = safe("DXY", yahoo, "DX-Y.NYB")
-    gld = safe("GLD", yahoo, "GLD")
+    if (today - datetime.strptime(live["asof"], "%Y-%m-%d").date()).days > 6 and "SOFR" not in stale:
+        stale.append("SOFR")
+    if (today - datetime.strptime(H["soma"][-1][0], "%Y-%m-%d").date()).days > 13:
+        stale.append("SOMA")
+    gold = safe("GC=F", yahoo, "GC=F", "2005-01-01")
+    dxy = safe("DXY", yahoo, "DX-Y.NYB", LONG["DFII10"])
+    gld = safe("GLD", yahoo, "GLD", LONG["DFII10"])
+    for k, v in (("GC=F", gold), ("DXY", dxy), ("GLD", gld)):
+        if not v or (today - datetime.strptime(v[-1][0], "%Y-%m-%d").date()).days > 6:
+            stale.append(k)
+    try:
+        gl_lv = gld_levels.fetch()
+        cache["_gld"] = gl_lv
+        with open(CACHE, "w", encoding="utf-8") as f:
+            json.dump(cache, f, separators=(",", ":"))
+    except Exception as e:
+        errs.append(f"GLD 期權鏈: {str(e)[:80]}")
+        gl_lv = cache.get("_gld") or {}
+    if not gl_lv or (today - datetime.strptime(gl_lv["asof"], "%Y-%m-%d").date()).days > 6:
+        stale.append("GLDOPT")
     cot = safe("COT", cot_gold)
     tga = safe("TGA_DTS", tga_daily)
+
+    for k, v, n in (("TGA", tga, 8), ("COT", cot, 17)):
+        if not v or (today - datetime.strptime(v[-1][0], "%Y-%m-%d").date()).days > n:
+            stale.append(k)
+    stale = [LABEL.get(k, k) for k in stale]
 
     ind = []  # 指標清單
 
@@ -281,14 +323,14 @@ def main():
         return x[-1] if x else [None, None]
 
     # ── ① 回購壓力 ─────────────────────────────
-    spread = [[d, round((v - asof(s["IORB"], d)) * 100, 1)] for d, v in s["SOFR"] if asof(s["IORB"], d) is not None]
+    spread = [list(x) for x in H["spread"]]
     d, v = last(spread)
     lv, why = level(v, [(lambda x: x is None, "gray", "無資料"),
                         (lambda x: x <= 0, "green", "SOFR 不高於 IORB：銀行有閒錢，回購水管鬆"),
                         (lambda x: x <= 5, "yellow", "SOFR 高於 IORB 0–5bp：回購開始要搶錢"),
-                        (lambda x: True, "red", "SOFR 高於 IORB 超過 5bp：回購缺錢，影片所說的『錢荒』狀態")])
+                        (lambda x: True, "red", "SOFR 高於 IORB 超過 5bp：回購缺錢")])
     ind.append(dict(id="spread", th=[0, 5], group="repo", name="資金利差 SOFR − IORB", unit="bp", date=d, value=v, level=lv, why=why,
-                    rule="≤0 綠｜0~5 黃｜>5 紅", src="FRED SOFR / IORB", series=spread[-90:]))
+                    rule="≤0 綠｜0~5 黃｜>5 紅", src="紐約聯儲 SOFR、目標區間（換算 IORB）", series=spread[-90:]))
 
     tail = [[d, round((v - asof(s["DFEDTARU"], d)) * 100, 1)] for d, v in s["SOFR99"] if asof(s["DFEDTARU"], d) is not None]
     d, v = last(tail)
@@ -305,19 +347,19 @@ def main():
         lv, why = "gray", "無資料"
     elif v >= 10:
         lv, why = "red", "常備回購（SRF）被大量使用：銀行間借不到錢"
-    elif v > 0:
+    elif v >= .1:
         lv, why = "yellow", "SRF 出現使用量"
     elif tail_red:
-        lv, why = "yellow", "用量為 0 但尾部利率已破天花板：窗口污名化，壓力藏在場外（影片 10/27 情境）"
+        lv, why = "yellow", "幾乎沒有用量，但尾部利率已高於 SRF 利率：銀行寧可在市場付更貴也不用窗口"
     else:
         lv, why = "green", "SRF 無使用，且尾部未破天花板"
     ind.append(dict(id="srf", th=[0, 10], group="repo", name="SRF 常備回購用量", unit="十億美元", date=d, value=v, level=lv, why=why,
-                    rule="0 綠（尾部破頂時降為黃）｜>0 黃｜≥10 紅", src="FRED RPONTSYD", series=s["RPONTSYD"][-90:]))
+                    rule="<0.1 綠（尾部高於 SRF 時為黃）｜0.1~10 黃｜≥10 紅", src="FRED RPONTSYD", series=s["RPONTSYD"][-90:]))
 
     # ── ② 水管存量 ─────────────────────────────
     d, v = last(s["RRPONTSYD"])
     lv, why = level(v, [(lambda x: x is None, "gray", "無資料"),
-                        (lambda x: x >= 2000, "green", "逆回購 ≥ 2 兆：影片定義的『水管最鬆』"),
+                        (lambda x: x >= 2000, "green", "逆回購 ≥ 2 兆：閒錢緩衝充足"),
                         (lambda x: x >= 100, "yellow", "逆回購緩衝在消耗"),
                         (lambda x: True, "red", "逆回購 < 1000 億：緩衝墊已抽乾，衝擊會直接打到準備金")])
     ind.append(dict(id="rrp", th=[100, 2000], group="pipe", name="隔夜逆回購 ON RRP", unit="十億美元", date=d, value=v, level=lv, why=why,
@@ -326,10 +368,10 @@ def main():
     res = [[d, round(v / 1e6, 3)] for d, v in s["WRESBAL"]]
     d, v = last(res)
     lv, why = level(v, [(lambda x: x is None, "gray", "無資料"),
-                        (lambda x: x >= 3.5, "green", "準備金 ≥ 3.5 兆：影片定義的『極度充裕』"),
+                        (lambda x: x >= 3.5, "green", "準備金 ≥ 3.5 兆：充裕"),
                         (lambda x: x >= 3.0, "yellow", "準備金 3.0–3.5 兆：充足下緣"),
                         (lambda x: True, "red", "準備金 < 3 兆：進入稀缺區，回購利率易飆")])
-    ind.append(dict(id="reserves", th=[3.0, 3.5], group="pipe", name="銀行準備金", unit="兆美元", date=d, value=v, level=lv, why=why,
+    ind.append(dict(id="reserves", th=[3.0, 3.5], group="pipe", name="銀行準備金（週平均）", unit="兆美元", date=d, value=v, level=lv, why=why,
                     rule="≥3.5 綠｜3.0~3.5 黃｜<3.0 紅", src="FRED WRESBAL（週）", series=res[-60:]))
 
     d, v = last(tga)
@@ -342,88 +384,88 @@ def main():
                           (lambda x: x <= 100, "yellow", "TGA 四週增加 ≤ 1000 億：輕微抽水"),
                           (lambda x: True, "red", "TGA 四週增加 > 1000 億：財政部在抽走準備金")])
     ind.append(dict(id="tga", sunit="十億美元（餘額）", th=[1000, 1050], group="pipe", name="財政部 TGA（四週變化）", unit="十億美元", date=d, value=chg, level=lv, why=why,
-                    extra=f"餘額 {v * 10:,.0f} 億，距年底目標 8,500 億還要放 {(v - 850) * 10:,.0f} 億" if v else "",
+                    extra=f"餘額 {v * 10:,.0f} 億，財政部融資假設年底 {TGA_YE * 10:,.0f} 億" if v else "", yearend=TGA_YE,
                     rule="≤0 綠｜0~100 黃｜>100 紅", src="財政部 DTS 每日報表", series=tga[-90:]))
 
-    bills = [[d, round(v / 1000, 1)] for d, v in s["WSHOBL"]]
-    d, v = last(bills)
-    rmp = None
-    if bills:
-        ref = asof(bills, (datetime.strptime(d, "%Y-%m-%d") - timedelta(days=28)).strftime("%Y-%m-%d"))
-        rmp = round(v - ref, 1) if ref is not None else None
+    soma = H["soma"]
+    d, v = last(soma)
+    rmp = round(v - soma[-5][1], 1) if len(soma) > 4 else None
     lv, why = level(rmp, [(lambda x: x is None, "gray", "無資料"),
-                          (lambda x: x >= 20, "green", "聯儲四週增持短債 ≥ 200 億：RMP 已重啟（影片預期 200 億/月）"),
-                          (lambda x: x > 2, "yellow", "有小幅增持，未達 RMP 節奏"),
-                          (lambda x: True, "red", "短債持有不增：RMP 仍暫停")])
-    ind.append(dict(id="rmp", sunit="十億美元（持有量）", group="pipe", name="RMP 準備金管理購買", unit="十億美元/4週", date=d, value=rmp, level=lv, why=why,
-                    extra=f"聯儲持有短債 {v:,.0f} 十億" if v else "",
-                    rule="≥20 綠｜2~20 黃｜≤2 紅", src="FRED WSHOBL（週）", series=bills[-60:]))
+                          (lambda x: x >= 20, "green", "聯儲四週淨買債 ≥ 200 億：在往銀行體系放錢"),
+                          (lambda x: x > 2, "yellow", "聯儲有淨買債，規模不到 200 億"),
+                          (lambda x: True, "red", "聯儲持有證券沒有增加：沒有放錢")])
+    ind.append(dict(id="rmp", sunit="十億美元（持有量）", group="pipe", name="聯儲淨買債", unit="十億美元/4週", date=d, value=rmp, level=lv, why=why,
+                    extra=f"聯儲持有證券 {v / 1000:,.2f} 兆美元" if v else "",
+                    rule="≥20 綠｜2~20 黃｜≤2 紅", src="紐約聯儲 SOMA 持有總額（週）", series=soma))
 
     # ── ③ 黃金 ─────────────────────────────────
     d, v = last(s["DFII10"])
     lv, why = level(v, [(lambda x: x is None, "gray", "無資料"),
                         (lambda x: x <= 1.5, "green", "實際利率低：持有黃金機會成本低"),
                         (lambda x: x <= 2.5, "yellow", "實際利率中性"),
-                        (lambda x: True, "red", "實際利率 > 2.5%：持金機會成本高（影片：要壓回負值才是長多燃料）")])
+                        (lambda x: True, "red", "實際利率 > 2.5%：持金機會成本高")])
     ind.append(dict(id="tips", th=[1.5, 2.5], group="gold", name="10 年期實際利率 TIPS", unit="%", date=d, value=v, level=lv, why=why,
                     rule="≤1.5 綠｜1.5~2.5 黃｜>2.5 紅", src="FRED DFII10", series=s["DFII10"][-90:]))
 
-    # 殘差模型（影片 10/30 瀑布圖）：實際利率每降 1bp → +$4；美元指數每降 1 點 → +$38
-    B_TIPS, B_DXY = 4.0, 38.0
-    resid = []
-    for i in range(1, len(gold)):
-        d0, g0 = gold[i - 1]; d1, g1 = gold[i]
-        t0, t1 = asof(s["DFII10"], d0), asof(s["DFII10"], d1)
-        x0, x1 = asof(dxy, d0), asof(dxy, d1)
-        if None in (t0, t1, x0, x1):
-            continue
-        model = -B_TIPS * (t1 - t0) * 100 - B_DXY * (x1 - x0)
-        resid.append([d1, round((g1 - g0) - model, 1), round(model, 1), round(g1 - g0, 1)])
+    resid = residuals(gld, dxy, s["DFII10"]) if gld and dxy and s["DFII10"] else []
     d, v = (resid[-1][0], resid[-1][1]) if resid else (None, None)
-    r5 = round(sum(r[1] for r in resid[-5:]), 1) if resid else None
     lv, why = level(v, [(lambda x: x is None, "gray", "無資料"),
-                        (lambda x: x > -50, "green", "金價走勢與利率/美元因子相符"),
-                        (lambda x: x > -100, "yellow", "金價比因子模型多跌 $50–100：出現非基本面賣壓"),
-                        (lambda x: True, "red", "金價比因子模型多跌 > $100：流動性拋售（影片 10/30 殘差 −$166）")])
-    ind.append(dict(id="resid", th=[-100, -50], group="gold", name="金價殘差（實盤 − 因子模型）", unit="美元/盎司", date=d, value=v, level=lv, why=why,
-                    extra=f"近 5 日累計殘差 {r5:+,.0f}" if r5 is not None else "",
-                    rule=">−50 綠｜−100~−50 黃｜<−100 紅", src="Yahoo GC=F / DX-Y.NYB、FRED DFII10",
+                        (lambda x: x > -1, "green", "金價走勢在利率與美元可以解釋的範圍內"),
+                        (lambda x: x > -2, "yellow", "比利率與美元推估的跌得多"),
+                        (lambda x: True, "red", "遠比利率與美元推估的跌得多：有其他賣壓")])
+    ind.append(dict(id="resid", th=[-2, -1], group="gold", name="金價異常跌幅", unit="倍標準差", date=d, value=v, level=lv, why=why,
+                    extra=f"GLD 當日 {resid[-1][2]:+.1f}%，利率與美元推估 {resid[-1][3]:+.1f}%" if resid else "",
+                    rule=">−1 綠｜−2~−1 黃｜≤−2 紅", src="Yahoo GLD、DX-Y.NYB；FRED DFII10",
                     series=[[r[0], r[1]] for r in resid[-90:]]))
 
     d, v = last(gold)
-    ath = YH.get("GC=F") or (max(g for _, g in gold) if gold else None)
+    ath = max(g for _, g in gold) if gold else None
     dd = round((v / ath - 1) * 100, 1) if gold else None
     lv, why = level(dd, [(lambda x: x is None, "gray", "無資料"),
-                         (lambda x: x > -13.6, "green", "回撤小於 2020 年錢荒（−13.6%）"),
-                         (lambda x: x > -29.6, "yellow", "回撤介於 2020（−13.6%）與 2008（−29.6%）錢荒之間"),
-                         (lambda x: True, "red", "回撤超過 2008 錢荒（−29.6%），逼近 1975–76（−47.2%）")])
+                         (lambda x: x > DD_2020, "green", f"回撤小於 2020 年 3 月（{DD_2020}%）"),
+                         (lambda x: x > DD_2008, "yellow", f"回撤介於 2020 年（{DD_2020}%）與 2008 年（{DD_2008}%）之間"),
+                         (lambda x: True, "red", f"回撤超過 2008 年（{DD_2008}%）")])
     ind.append(dict(id="drawdown", sunit="美元（期金收盤）", group="gold", name="金價距高點回撤", unit="%", date=d, value=dd, level=lv, why=why,
-                    extra=f"期金 {v:,.0f}／兩年盤中高點 {ath:,.0f}" if gold else "",
-                    rule=">−13.6 綠｜−29.6~−13.6 黃｜<−29.6 紅（三次歷史錢荒刻度）", src="Yahoo GC=F（COMEX 期金連續合約）",
+                    extra=f"期金收盤 {v:,.0f}／歷史最高收盤 {ath:,.0f}" if gold else "",
+                    rule=f">{DD_2020} 綠｜{DD_2008}~{DD_2020} 黃｜<{DD_2008} 紅", src="Yahoo GC=F（COMEX 期金連續合約）",
                     series=gold[-120:]))
 
-    # 講者每天盯的第三件事：GLD 先收復 369（Max Pain）、再站上 373（Gamma 翻轉）——取自 10/30 期權鏈
-    GLD_A, GLD_B = 369, 373
+    # GLD 期權關卡：最大痛點與 Gamma 翻轉位每天由期權鏈重算
+    ks = [x for x in (gl_lv.get("pain"), gl_lv.get("flip")) if x]
+    GLD_A, GLD_B = (min(ks), max(ks)) if len(ks) == 2 else (ks[0], ks[0]) if ks else (None, None)
+    gname = lambda k: "最大痛點" if k == gl_lv.get("pain") else "Gamma 翻轉位"
     d, v = last(gld)
-    lv, why = level(v, [(lambda x: x is None, "gray", "無資料"),
-                        (lambda x: x >= GLD_B, "green", f"站上 {GLD_B}：造市商避險轉為推升，反轉成立"),
-                        (lambda x: x >= GLD_A, "yellow", f"已收復 {GLD_A}，尚未站上 {GLD_B}"),
-                        (lambda x: True, "red", f"仍在 {GLD_A} 之下，造市商避險仍在壓價")])
-    ind.append(dict(id="gld", group="gold", name="GLD 收復關卡", unit="美元", date=d, value=v, level=lv, why=why,
-                    th=[GLD_A, GLD_B], rule=f"≥{GLD_B} 綠｜{GLD_A}~{GLD_B} 黃｜<{GLD_A} 紅（影片 10/30 期權鏈）",
-                    src="Yahoo GLD（收盤）", series=gld[-120:]))
+    if v is None or GLD_A is None:
+        lv, why = "gray", "無資料"
+    else:
+        lv, why = level(v, [(lambda x: x >= GLD_B, "green", "最大痛點與 Gamma 翻轉位都已站上"),
+                            (lambda x: x >= GLD_A, "yellow", f"已站上{gname(GLD_A)}，還沒站上{gname(GLD_B)}"),
+                            (lambda x: True, "red", "最大痛點與 Gamma 翻轉位都還沒站上")])
+    k_ = lambda x: f"{x:g}"
+    ind.append(dict(id="gld", group="gold", name="GLD 期權關卡", unit="美元", date=d, value=v, level=lv, why=why,
+                    th=[GLD_A, GLD_B], levels=gl_lv,
+                    rule=f"≥{k_(GLD_B)} 綠｜{k_(GLD_A)}~{k_(GLD_B)} 黃｜<{k_(GLD_A)} 紅" if ks else "",
+                    src="Yahoo GLD 收盤、Cboe GLD 期權鏈", series=gld[-120:]))
 
     d, v = (cot[-1][0], cot[-1][1]) if cot else (None, None)
-    lv, why = level(v, [(lambda x: x is None, "gray", "無資料"),
-                        (lambda x: x < 40, "green", "投機淨多 < 未平倉 40%：籌碼乾淨，底部條件之一"),
-                        (lambda x: x <= 55, "yellow", "投機淨多 40–55%：在出清中（影片：9 月 60% → 47%）"),
-                        (lambda x: True, "red", "投機淨多 > 55%：籌碼擁擠，易再被洗")])
-    ind.append(dict(id="cot", th=[40, 55], group="gold", name="COMEX 投機淨多 / 未平倉", unit="%", date=d, value=v, level=lv, why=why,
-                    extra=f"未平倉 {cot[-1][2]:,} 口" if cot else "",
-                    rule="<40 綠｜40~55 黃｜>55 紅", src="CFTC 期貨持倉報告（週）", series=[[c[0], c[1]] for c in cot]))
+    cp = round(100 * sum(c[1] <= v for c in cot) / len(cot)) if len(cot) >= 200 else None
+    lv, why = level(cp, [(lambda x: x is None, "gray", "資料不足 5 年"),
+                         (lambda x: x < 40, "green", "投機淨多在近 5 年偏低的位置：部位不擁擠"),
+                         (lambda x: x < 75, "yellow", "投機淨多在近 5 年中段"),
+                         (lambda x: True, "red", "投機淨多在近 5 年高位：部位擁擠")])
+    srt = sorted(c[1] for c in cot)
+    c40, c75 = (srt[int(len(srt) * .4)], srt[int(len(srt) * .75)]) if cp is not None else (40, 55)
+    ind.append(dict(id="cot", th=[c40, c75], group="gold", name="COMEX 投機淨多 / 未平倉", unit="%", date=d, value=v, level=lv, why=why, pct=cp,
+                    extra=f"近 5 年第 {cp} 百分位，未平倉 {cot[-1][2]:,} 口" if cp is not None else "",
+                    rule=f"近 5 年百分位 <40 綠｜40~75 黃｜≥75 紅（目前約當 {c40:.0f}%、{c75:.0f}%）", src="CFTC 期貨持倉報告（週）", series=[[c[0], c[1]] for c in cot[-60:]]))
 
     # ── 量尺規格（頁面畫門檻量尺用；分區與上方判讀門檻一致）──
     G, Y_, R = "green", "yellow", "red"
+    gz = None
+    if ks and gld:   # 量尺範圍涵蓋現價與兩個關卡
+        pts = [gld[-1][1], GLD_A, GLD_B]
+        pad = max(5, (max(pts) - min(pts)) * .5)
+        gz = [round(min(pts) - pad), round(max(pts) + pad)]
     GAUGE = {
         "spread":   dict(q="借隔夜美元，比放在聯儲貴多少？", min=-10, max=15, zones=[[-10, 0, G], [0, 5, Y_], [5, 15, R]]),
         "tail":     dict(q="最急著借錢的人，付的價格破天花板了嗎？", min=-20, max=15, zones=[[-20, -5, G], [-5, 0, Y_], [0, 15, R]]),
@@ -431,13 +473,14 @@ def main():
         "rrp":      dict(q="市場上的閒錢緩衝還剩多少？", min=1, max=3000, log=True, zones=[[1, 100, R], [100, 2000, Y_], [2000, 3000, G]], ticks=[[100, "1000億"], [2000, "2兆"]]),
         "reserves": dict(q="銀行的準備金夠不夠？", min=2.5, max=4.0, zones=[[2.5, 3.0, R], [3.0, 3.5, Y_], [3.5, 4.0, G]]),
         "tga":      dict(q="財政部在抽水還是放水？", min=-200, max=250, zones=[[-200, 0, G], [0, 100, Y_], [100, 250, R]]),
-        "rmp":      dict(q="聯儲開始買短債補錢了嗎？", min=-10, max=50, zones=[[-10, 2, R], [2, 20, Y_], [20, 50, G]]),
+        "rmp":      dict(q="聯儲有沒有在淨買債放錢？", min=-10, max=50, zones=[[-10, 2, R], [2, 20, Y_], [20, 50, G]]),
         "tips":     dict(q="持有黃金的機會成本高不高？", min=0, max=3.5, zones=[[0, 1.5, G], [1.5, 2.5, Y_], [2.5, 3.5, R]]),
-        "resid":    dict(q="金價今天的跌幅，利率和美元解釋得了嗎？", min=-200, max=150, zones=[[-200, -100, R], [-100, -50, Y_], [-50, 150, G]]),
-        "drawdown": dict(q="這次洗盤跌到歷史哪一級？", min=-50, max=0, zones=[[-50, -29.6, R], [-29.6, -13.6, Y_], [-13.6, 0, G]],
-                         ticks=[[-47.2, "1976"], [-29.6, "2008"], [-13.6, "2020"]]),
-        "gld":      dict(q="黃金收復關卡了嗎？", min=355, max=385, zones=[[355, 369, R], [369, 373, Y_], [373, 385, G]], ticks=[[369, "369"], [373, "373"]]),
-        "cot":      dict(q="投機多單洗乾淨了嗎？", min=20, max=70, zones=[[20, 40, G], [40, 55, Y_], [55, 70, R]]),
+        "resid":    dict(q="金價今天的跌幅，利率和美元解釋得了嗎？", min=-5, max=3, zones=[[-5, -2, R], [-2, -1, Y_], [-1, 3, G]]),
+        "drawdown": dict(q="金價從高點跌了多深？", min=-45, max=0, zones=[[-45, DD_2008, R], [DD_2008, DD_2020, Y_], [DD_2020, 0, G]],
+                         ticks=[[DD_2008, "2008"], [DD_2020, "2020"]]),
+        "gld":      gz and dict(q="黃金站上期權關卡了嗎？", min=gz[0], max=gz[1], ticks=[[x, f"{x:g}"] for x in sorted(set(ks))],
+                                zones=[z for z in ([gz[0], GLD_A, R], [GLD_A, GLD_B, Y_], [GLD_B, gz[1], G]) if z[1] > z[0]]),
+        "cot":      dict(q="投機多單擁不擁擠？", min=10, max=75, zones=[[10, c40, G], [c40, c75, Y_], [c75, 75, R]]),
     }
     for i in ind:
         i["gauge"] = GAUGE.get(i["id"])
@@ -446,42 +489,32 @@ def main():
     stress = sum(1 for i in ind if i["group"] in ("repo", "pipe") and i["level"] == "red")
     by = {i["id"]: i for i in ind}
     val = lambda k: by[k]["value"]
-    last3 = [x[1] for x in spread[-3:]]
-    tga_chg = val("tga")
+    tga_chg, phase = val("tga"), live["no"]
+    yi = lambda x: f"{(x or 0) * 10:+,.0f} 億"
+    near5 = f"近 5 日有 {live['hot5']} 天高於 5bp"
     alerts = [
+        dict(id="crunch", kind="bad", name="進入錢荒", rule="5 個交易日內有 3 天 SOFR−IORB 高於 5bp", on=phase == 1, now=near5),
         dict(id="crunch_up", kind="bad", name="錢荒加劇",
-             rule="SOFR−IORB 超過 5bp，且尾部利率衝破 SRF 天花板",
+             rule="SOFR−IORB 超過 5bp，且尾部利率高於 SRF 利率",
              on=bool(val("spread") is not None and val("spread") > 5 and val("tail") is not None and val("tail") > 0),
              now=f"利差 {val('spread'):+.1f}bp、尾部 {val('tail'):+.1f}bp" if val("spread") is not None and val("tail") is not None else "—"),
-        dict(id="crunch_end", kind="good", name="錢荒解除",
-             rule="SOFR−IORB 連續 3 個交易日 ≤ 0",
-             on=bool(len(last3) == 3 and all(x <= 0 for x in last3)),
-             now="近 3 日 " + "、".join(f"{x:+.0f}" for x in last3) + " bp"),
-        dict(id="refill", kind="good", name="補水啟動",
-             rule="RMP 四週增持 ≥ 200 億美元，或 TGA 四週減少 ≥ 500 億美元",
-             on=bool((val("rmp") or 0) >= 20 or (tga_chg is not None and tga_chg <= -50)),
-             now=f"RMP {(val('rmp') or 0) * 10:+.0f} 億、TGA {(tga_chg or 0) * 10:+.0f} 億"),
-        dict(id="gld369", kind="good", name="GLD 收復 369",
-             rule="GLD 收盤 ≥ 369（10/30 期權鏈 Max Pain）",
-             on=bool(val("gld") is not None and val("gld") >= 369),
-             now=f"GLD 收盤 {val('gld'):.2f}" if val("gld") is not None else "—"),
-        dict(id="gld373", kind="good", name="GLD 站上 373",
-             rule="GLD 收盤 ≥ 373（Gamma 翻轉位）",
-             on=bool(val("gld") is not None and val("gld") >= 373),
-             now=f"GLD 收盤 {val('gld'):.2f}" if val("gld") is not None else "—"),
-        dict(id="dump", kind="bad", name="黃金被錯殺",
-             rule="單日金價比利率／美元模型多跌超過 $100",
-             on=bool(val("resid") is not None and val("resid") <= -100),
-             now=f"今日殘差 {val('resid'):+.0f} 美元" if val("resid") is not None else "—"),
-        dict(id="clean", kind="good", name="籌碼洗乾淨",
-             rule="COMEX 投機淨多低於未平倉的 40%",
-             on=bool(val("cot") is not None and val("cot") < 40),
-             now=f"目前 {val('cot'):.0f}%" if val("cot") is not None else "—"),
+        dict(id="refill", kind="good", name="補水啟動", rule="錢荒期間聯儲四週淨買債 ≥ 200 億美元", on=phase == 2, now=f"四週 {yi(val('rmp'))}"),
+        dict(id="tga", kind="good", name="財政部放款", rule="TGA 四週減少 ≥ 500 億美元", on=bool(tga_chg is not None and tga_chg <= -50), now=f"TGA 四週 {yi(tga_chg)}"),
+        dict(id="crunch_end", kind="good", name="錢荒解除", rule=f"錢荒後 SOFR−IORB 連續 3 日 ≤ 0，持續 {live['recoverDays']} 個交易日",
+             on=phase == 3, now=f"修復期第 {live['day']} 日" if phase == 3 else f"連續 ≤ 0 共 {live['cold']} 日"),
+        dict(id="dump", kind="bad", name="黃金異常重挫", rule="GLD 單日跌幅比利率與美元推估的多 2 個標準差以上",
+             on=bool(val("resid") is not None and val("resid") <= -2), now=f"{val('resid'):+.1f} 倍標準差" if val("resid") is not None else "—"),
     ]
-    st = {a["id"]: a["on"] for a in alerts}
-    phase = 3 if st["crunch_end"] else 2 if st["refill"] else 1
-    regime = ["", "錢荒期", "補水期", "修復期"][phase]
-    out = dict(updated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), regime=regime, phase=phase, stress=stress,
+    for aid, nm, k in (("gldpain", "GLD 站上最大痛點", gl_lv.get("pain")), ("gldflip", "GLD 站上 Gamma 翻轉位", gl_lv.get("flip"))):
+        if k and val("gld") is not None:
+            alerts.append(dict(id=aid, kind="good", name=nm, rule=f"GLD 收盤 ≥ {k:g}（{gl_lv['asof'][5:].replace('-', '/')} 期權鏈）", on=val("gld") >= k, now=f"GLD 收盤 {val('gld'):.2f}"))
+    regime = PHASES[phase]
+    step = lambda h, p, cur, goal, unit: dict(h=h, p=p, cur=cur, goal=goal, unit=unit)
+    enter = step("進入錢荒" if phase == 0 else "再度錢荒", "5 日內有 3 天利差高於 5bp", live["hot5"], 3, "天")
+    ease = step("錢荒解除", "SOFR − IORB 連續 3 日 ≤ 0", live["cold"], 3, "天")
+    nxt = [[enter], [step("補水啟動", "聯儲四週淨買債 ≥ 200 億美元", round(max(0, val("rmp") or 0) * 10), 200, "億"), ease], [ease],
+           [step("回到平常", f"修復期滿 {live['recoverDays']} 個交易日", live["day"], live["recoverDays"], "日"), enter]][phase]
+    out = dict(updated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), regime=regime, phase=phase, live=live, next=nxt, stress=stress,
                alerts=alerts, indicators=ind, errors=errs, sources=used, stale=stale)
     os.makedirs(os.path.dirname(DATA), exist_ok=True)
     with open(DATA, "w", encoding="utf-8") as f:
@@ -494,12 +527,6 @@ def main():
     for e in errs:
         print("  [err]", e)
     notify(out)
-    try:  # 歷次錢荒回推＋指數日線（失敗不影響主資料）
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import history
-        history.build()
-    except Exception as e:
-        print("  [err] history:", e)
 
 
 def _token():
@@ -551,50 +578,45 @@ def bar(p, n=20):
     return "▰" * on + "▱" * (n - on)
 
 
+def phase_days(out):
+    L = out["live"]
+    return f"{L['since'].replace('-', '/')} 起，第 {L['day']} 個交易日"
+
+
+def phase_track(out):
+    """錢荒 → 補水 → 修復；平常時三格都空，這一次沒經過的階段標「未出現」。"""
+    skip = out["phase"] == 3 and not out["live"].get("refilled")
+    return " ─ ".join("➖ 補水期未出現" if k == 2 and skip else ("✅ " + n) if k < out["phase"] else (f"📍 <b>{n}</b>" if k == out["phase"] else "⚪ " + n) for k, n in enumerate(PHASES) if k)
+
+
+def three(out):
+    """三問：名稱、指標、狀態詞、數值、門檻（文字版與 Rich 版共用）。"""
+    by = {i["id"]: i for i in out["indicators"]}
+    sp, rm, gl = by["spread"], by["rmp"], by["gld"]
+    n = lambda v, d, s="": "—" if v is None else f"{v:{s},.{d}f}"
+    lv = gl.get("levels") or {}
+    a, b = gl.get("th") or (None, None)
+    return [("① 資金", sp, {"red": "缺錢", "yellow": "偏緊", "green": "寬鬆"}.get(sp["level"], "—"), f"SOFR−IORB {n(sp['value'], 1, '+')} bp", "缺錢 >5 bp｜偏緊 0–5 bp｜寬鬆 ≤0 bp"),
+            ("② 補水", rm, {"red": "沒有", "yellow": "少量", "green": "有"}.get(rm["level"], "—"), f"聯儲淨買債 {n(None if rm['value'] is None else rm['value'] * 10, 0, '+')} 億", "有 ≥200 億｜沒有 ≤20 億"),
+            ("③ 金價", gl, {"red": "關卡下", "yellow": "站上一關", "green": "站上兩關"}.get(gl["level"], "—"), f"GLD {n(gl['value'], 2)}",
+             f"最大痛點 {lv['pain']:g}、Gamma 翻轉位 {lv['flip']:g}" if lv.get("pain") and lv.get("flip") else "期權關卡無資料")]
+
+
 def digest(out, old):
     """組每日訊息（HTML 模式，所有動態文字都跳脫）。"""
     E = html.escape
-    by = {i["id"]: i for i in out["indicators"]}
-    A = {a["id"]: a for a in out["alerts"]}
     dot = {"red": "🔴", "yellow": "🟡", "green": "🟢", "gray": "⚪"}
 
-    def f(v, d=0, sign=False):
-        return "—" if v is None else (f"{v:+,.{d}f}" if sign else f"{v:,.{d}f}")
-
-    sp, rm, gl, tga = by["spread"], by["rmp"], by["gld"], by["tga"]
-    q1 = {"red": "還在", "yellow": "緩解中", "green": "解除"}.get(sp["level"], "—")
-    refill_lv = "green" if A["refill"]["on"] else ("yellow" if rm["level"] == "yellow" or tga["level"] == "green" else "red")
-    q2 = {"red": "還沒", "yellow": "在路上", "green": "來了"}[refill_lv]
-    q3 = {"red": "還沒", "yellow": "一半", "green": "收復"}.get(gl["level"], "—")
-    bal = (tga.get("series") or [[None, None]])[-1][1]
-    left = f"，TGA 距目標還要放 {f((bal - 850) * 10)} 億" if bal and bal > 850 else ""
-
-    phase_names = ["", "錢荒期", "補水期", "修復期"]
-    head = f"<b>黃金錢荒｜{E(out['regime'])}（{out['phase']}/3）</b>　資金面紅燈 {out['stress']} 項"
-    if "phase" in old and old["phase"] != out["phase"]:
-        head += f"\n🔔 階段變化：{phase_names[old['phase']]} → {E(out['regime'])}"
-    head += "\n" + " ─ ".join(("✅ " + n) if k < out["phase"] else (f"📍 <b>{n}</b>" if k == out["phase"] else "⚪ " + n)
-                               for k, n in enumerate(phase_names) if k)
-    lines = [head, "",
-             f"{dot[sp['level']]} ① 錢荒：<b>{q1}</b>　SOFR−IORB {f(sp['value'], 1, True)} bp",
-             emoji_gauge(sp.get("gauge"), sp["value"]),
-             E("危險 >5 bp｜解除 ≤0 bp 連 3 日"), "",
-             f"{dot[refill_lv]} ② 補水：<b>{q2}</b>　RMP 四週 {f((rm['value'] or 0) * 10, 0, True)} 億",
-             emoji_gauge(rm.get("gauge"), rm["value"]),
-             E("來了 ≥200 億｜還沒 <20 億")] + ([left.lstrip("，")] if left else []) + ["",
-             f"{dot[gl['level']]} ③ 收復：<b>{q3}</b>　GLD {f(gl['value'], 2)}",
-             emoji_gauge(gl.get("gauge"), gl["value"]),
-             E("收復 ≥373｜一半 369–373｜還沒 <369")]
-
-    # 下一步（與頁面「next」卡同一套規則）
-    if out["phase"] == 1:
-        cur, goal, nh, nraw = max(0, rm["value"] or 0) * 10, 200, "補水啟動", f"RMP 四週 {f(max(0, rm['value'] or 0) * 10)} → 200 億"
-    elif out["phase"] == 2:
-        cur, goal, nh, nraw = max(0, 15 - (sp["value"] or 15)), 15, "錢荒解除", f"SOFR−IORB {f(sp['value'], 1, True)} → 0 bp 連 3 日"
-    else:
-        cot = by["cot"]["value"]
-        cur, goal, nh, nraw = (max(0, 70 - cot), 30, "籌碼洗乾淨", f"投機淨多 {f(cot)}% → 40%") if cot is not None else (0, 1, "籌碼洗乾淨", "COT 無資料")
-    lines += ["", f"<b>下一步：{nh}</b>　{E(nraw)}", f"<code>{bar(cur / goal)}</code> {round(max(0, min(1, cur / goal)) * 100)}%"]
+    changed_phase = old.get("phase") is not None and old["phase"] != out["phase"]
+    head = f"<b>黃金錢荒｜{E(out['regime'])}</b>　{phase_days(out)}\n{phase_track(out)}"
+    if changed_phase:
+        head += f"\n🔔 階段變化：{PHASES[old['phase']]} → {E(out['regime'])}"
+    lines = [head, f"資金面紅燈 {out['stress']} 項", ""]
+    for n, i, w, v, ru in three(out):
+        lines += [f"{dot[i['level']]} {n}：<b>{w}</b>　{E(v)}", emoji_gauge(i.get("gauge"), i["value"]), E(ru), ""]
+    lines += ["<b>下一步</b>"]
+    for s in out["next"]:
+        lines += [f"{E(s['h'])}　{E(s['p'])}", f"<code>{bar(s['cur'] / s['goal'], 10)}</code> {s['cur']:g}／{s['goal']:g} {s['unit']}"]
 
     # 紅燈指標：列出目前數值與紅燈條件
     def red_rule(rule):
@@ -628,7 +650,7 @@ def digest(out, old):
     url = os.environ.get("DASHBOARD_URL")
     if url:
         lines += ["", E(url)]
-    return "\n".join(lines), bool(flips) or ("phase" in old and old["phase"] != out["phase"])
+    return "\n".join(lines), bool(flips) or changed_phase
 
 
 
@@ -678,50 +700,20 @@ def zone_gap(g, v, unit="", mult=1):
 def rich_digest(out, old):
     """與 digest() 同一份資訊，改成 Rich Message 版型：三問用表格、量尺與紅燈細節收進折疊區、連結改按鈕。"""
     E = html.escape
-    by = {i["id"]: i for i in out["indicators"]}
-    A = {a["id"]: a for a in out["alerts"]}
     dot = {"red": "🔴", "yellow": "🟡", "green": "🟢", "gray": "⚪"}
 
-    def f(v, d=0, sign=False):
-        return "—" if v is None else (f"{v:+,.{d}f}" if sign else f"{v:,.{d}f}")
-
-    sp, rm, gl, tga = by["spread"], by["rmp"], by["gld"], by["tga"]
-    q1 = {"red": "還在", "yellow": "緩解中", "green": "解除"}.get(sp["level"], "—")
-    refill_lv = "green" if A["refill"]["on"] else ("yellow" if rm["level"] == "yellow" or tga["level"] == "green" else "red")
-    q2 = {"red": "還沒", "yellow": "在路上", "green": "來了"}[refill_lv]
-    q3 = {"red": "還沒", "yellow": "一半", "green": "收復"}.get(gl["level"], "—")
-    bal = (tga.get("series") or [[None, None]])[-1][1]
-    left = f"TGA 距目標還要放 {f((bal - 850) * 10)} 億" if bal and bal > 850 else ""
-    phase_names = ["", "錢荒期", "補水期", "修復期"]
-    changed_phase = "phase" in old and old["phase"] != out["phase"]
-
-    h = [f"<h3>黃金錢荒｜{E(out['regime'])}（{out['phase']}/3）</h3>"]
+    changed_phase = old.get("phase") is not None and old["phase"] != out["phase"]
+    h = [f"<h3>{['🟢', '🔴', '🔵', '🟢'][out['phase']]} 黃金錢荒｜{E(out['regime'])}</h3><p>{phase_days(out)}</p>"]
     if changed_phase:
-        h.append(f"<blockquote>🔔 階段變化：{phase_names[old['phase']]} → <b>{E(out['regime'])}</b></blockquote>")
-    track = " ─ ".join(("✅ " + n) if k < out["phase"] else (f"📍 <b>{n}</b>" if k == out["phase"] else "⚪ " + n)
-                       for k, n in enumerate(phase_names) if k)
-    h.append(f"<p>{track}</p><p>資金面紅燈 <b>{out['stress']}</b> 項</p>")
-    rows = [("① 錢荒", sp["level"], q1, f"SOFR−IORB {f(sp['value'], 1, True)} bp"),
-            ("② 補水", refill_lv, q2, f"RMP 四週 {f((rm['value'] or 0) * 10, 0, True)} 億"),
-            ("③ 收復", gl["level"], q3, f"GLD {f(gl['value'], 2)}")]
-    gaps = [zone_gap(sp.get("gauge"), sp["value"], " bp"), zone_gap(rm.get("gauge"), rm["value"], " 億", 10), zone_gap(gl.get("gauge"), gl["value"])]
+        h.append(f"<blockquote>🔔 階段變化：{PHASES[old['phase']]} → <b>{E(out['regime'])}</b></blockquote>")
+    h.append(f"<p>{phase_track(out)}</p><p>資金面紅燈 <b>{out['stress']}</b> 項</p>")
+    gaps = [zone_gap(i.get("gauge"), i["value"], *a) for (_, i, *_x), a in zip(three(out), ((" bp",), (" 億", 10), ()))]
     h.append("<table bordered striped compact><tr><th>三問</th><th>狀態</th><th align=\"right\">數值</th></tr>"
-             + "".join(f"<tr><td>{n}</td><td>{dot[lv]} <b>{s}</b></td><td align=\"right\">{E(v)}<br><sub>{E(gp)}</sub></td></tr>"
-                       for (n, lv, s, v), gp in zip(rows, gaps))
+             + "".join(f"<tr><td>{n}</td><td>{dot[i['level']]} <b>{w}</b></td><td align=\"right\">{E(v)}<br><sub>{E(gp)}</sub></td></tr>"
+                       for (n, i, w, v, _), gp in zip(three(out), gaps))
              + "</table>")
-    h.append("<details><summary>門檻</summary><ul>"
-             "<li>① 錢荒　危險 &gt;5 bp｜解除 ≤0 bp 連 3 日</li>"
-             f"<li>② 補水　來了 ≥200 億｜還沒 &lt;20 億{('<br>' + E(left)) if left else ''}</li>"
-             "<li>③ 收復　收復 ≥373｜一半 369–373｜還沒 &lt;369</li></ul></details>")
-
-    if out["phase"] == 1:
-        cur, goal, nh, nraw = max(0, rm["value"] or 0) * 10, 200, "補水啟動", f"RMP 四週 {f(max(0, rm['value'] or 0) * 10)} → 200 億"
-    elif out["phase"] == 2:
-        cur, goal, nh, nraw = max(0, 15 - (sp["value"] or 15)), 15, "錢荒解除", f"SOFR−IORB {f(sp['value'], 1, True)} → 0 bp 連 3 日"
-    else:
-        cot = by["cot"]["value"]
-        cur, goal, nh, nraw = (max(0, 70 - cot), 30, "籌碼洗乾淨", f"投機淨多 {f(cot)}% → 40%") if cot is not None else (0, 1, "籌碼洗乾淨", "COT 無資料")
-    h.append(f"<h4>下一步：{nh}</h4><p>{E(nraw)}<br><code>{bar(cur / goal)}</code> {round(max(0, min(1, cur / goal)) * 100)}%</p>")
+    h.append("<details><summary>門檻</summary><ul>" + "".join(f"<li>{n}　{E(ru)}</li>" for n, _, _, _, ru in three(out)) + "</ul></details>")
+    h.append("<h4>下一步</h4>" + "".join(f"<p><b>{E(s['h'])}</b>　{E(s['p'])}<br><code>{bar(s['cur'] / s['goal'], 10)}</code> {s['cur']:g}／{s['goal']:g} {s['unit']}</p>" for s in out["next"]))
 
     def red_rule(rule):
         seg = next((s for s in rule.split("｜") if "紅" in s), "")

@@ -2,8 +2,8 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",ink:"#0f1114",mute:"#5c6570",line:"#e4e7eb",line2:"#cdd2d8"};
-const BC=["#00875a","#946000","#c2410c","#e30613"];           // 指數四區顏色：低／中／偏高／高
-const PH=[null,{n:"翻轉前",c:C.green},{n:"翻轉過程",c:C.red},{n:"恐慌回落",c:C.blue}];
+const BC=["#00875a","#946000","#c2410c","#e30613"];const TK=["#00875a59","#d6960061","#c2410c59","#e3061359"];           // 指數四區顏色：低／中／偏高／高
+const PH=[null,{n:"沒有恐慌事件",c:C.ink},{n:"恐慌中",c:C.red},{n:"恐慌消退",c:C.blue}];
 function fmt(v,d,sign){
   if(v===null||v===undefined||isNaN(v)) return "—";
   const s=Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -76,7 +76,7 @@ function render(D){
   $("#score").innerHTML=`<div class="bignum"><b>${s.score===null?"—":fmt(s.score,0)}</b><span>/ 100</span><em>${bi===null?"":esc(B[bi][2])+'<button type="button" class="tipq" id="ztip" aria-label="分區說明">?</button>'}</em>
       <small>前一日 ${fmt(s.scorePrev,0)}（${fmt(s.score-s.scorePrev,1,1)}）${s.scoreN<3?"　· 成分不足，以其餘兩項計算":""}</small></div>
     <div class="scale">
-      <div class="track">${B.map((b,k)=>`<span style="width:${Math.min(b[1],100)-b[0]}%;background:${BC[k]}59"></span>`).join("")}</div>
+      <div class="track">${B.map((b,k)=>`<span style="width:${Math.min(b[1],100)-b[0]}%;background:${TK[k]}"></span>`).join("")}</div>
       ${s.score===null?"":`<div class="ptr" style="left:${P(s.score)}%;top:-6px"></div>`}
       <div class="ticks">${[[0,"0"],[40,"40"],[60,"60"],[75,"75"]].map(x=>`<span style="left:${x[0]}%">${x[1]}</span>`).join("")}</div>
     </div>
@@ -87,11 +87,11 @@ function render(D){
   const phc=PH[D.phase].c;
   let nx;
   if(D.phase===2){const gate=s.peak*.85;
-    nx={r:`進入恐慌回落：VIX 收盤 ≤ ${fmt(gate,2)}（高點 ${fmt(s.peak,2)} ×0.85）`,todo:"持有的 Put 趁翻轉過程賣給做市商的強制流，不留到反彈。",p:(s.peak-s.vix)/(s.peak-gate),l:`VIX <b>${fmt(s.vix,2)}</b>`,rr:`高點後第 <b>${D.sincePeak??0}</b> 日`};
+    nx={r:`進入恐慌消退：VIX 收盤 ≤ ${fmt(gate,2)}（高點 ${fmt(s.peak,2)} ×0.85）`,todo:"持有的 Put 趁恐慌中賣給做市商的強制流，不留到反彈。",p:(s.peak-s.vix)/(s.peak-gate),l:`VIX <b>${fmt(s.vix,2)}</b>`,rr:`高點後第 <b>${D.sincePeak??0}</b> 日`};
   }else if(D.phase===3){const gate=s.evBase+.25*(s.peak-s.evBase);
-    nx={r:`回落完成：VIX ≤ ${fmt(gate,2)}（超額回到高點時的 25%）`,todo:`歷史半衰中位 ${fmt(D.halfMed,0)} 日、回落完成中位 ${fmt(D.quarterMed,0)} 日；此階段重新評估，不追賣。`,p:(s.peak-s.vix)/(s.peak-gate),l:`VIX <b>${fmt(s.vix,2)}</b>`,rr:`高點後第 <b>${D.sincePeak??0}</b> 日`};
+    nx={r:`事件結束：VIX ≤ ${fmt(gate,2)}（超額回到高點時的 25%）`,todo:`歷史半衰中位 ${fmt(D.halfMed,0)} 日、回落完成中位 ${fmt(D.quarterMed,0)} 日；此階段重新評估，不追賣。`,p:(s.peak-s.vix)/(s.peak-gate),l:`VIX <b>${fmt(s.vix,2)}</b>`,rr:`高點後第 <b>${D.sincePeak??0}</b> 日`};
   }else{const gate=Math.max(s.vix3m,1.25*s.base);
-    nx={r:`翻轉觸發：VIX 收盤 ≥ ${fmt(gate,2)}（高於 VIX3M 且 ≥ 20 日中位數 ×1.25）`,todo:`波動安靜時買前端 Put，自身判斷的機率須高於市場定價。目前 VIX 在第 ${fmt(s.vixp,0)} 百分位。`,p:s.vix/gate,l:`VIX <b>${fmt(s.vix,2)}</b>`,rr:`VIX/VIX3M <b>${fmt(s.ratio,2)}</b>`};
+    nx={r:`VIX 收盤到 ${fmt(gate,2)} 才算恐慌（高於 VIX3M，且達 20 日中位數的 1.25 倍）`,todo:`波動安靜時買前端 Put，自身判斷的機率須高於市場定價。目前 VIX 在第 ${fmt(s.vixp,0)} 百分位。`,p:s.vix/gate,l:`VIX <b>${fmt(s.vix,2)}</b>`,rr:`VIX/VIX3M <b>${fmt(s.ratio,2)}</b>`};
   }
   const p=Math.max(0,Math.min(1,nx.p)),on=Math.round(p*20);
   $("#next").style.setProperty("--phc",phc);
@@ -132,12 +132,14 @@ function render(D){
 
   if(D.gs) gsView(D.gs,window.GSS);
 
+  D.alerts=D.alerts.filter(a=>!(a.id==="mid"&&D.alerts.some(x=>x.id==="hi"&&x.on)));
   $("#alcount").innerHTML=`<b>${D.alerts.filter(a=>a.on).length}</b> / ${D.alerts.length} 觸發`;
-  $("#alerts").innerHTML=[...D.alerts].sort((a,b)=>b.on-a.on).map(a=>`<div class="al"><div><span class="tag ${a.on?a.kind:""}">${a.on?"觸發中":"未觸發"}</span></div>
+  $("#alerts").innerHTML=[...D.alerts].sort((a,b)=>b.on-a.on||(a.kind==="good")-(b.kind==="good")).map(a=>`<div class="al"><div><span class="tag ${a.on?a.kind:""}">${a.on?"觸發中":"未觸發"}</span></div>
     <div class="n">${esc(a.name)}</div><div class="r">${esc(a.rule)}</div><div class="c">${esc(a.now)}</div></div>`).join("");
   $("#srcs").innerHTML=D.sources.map(x=>`<div><b>${esc(x.name)}</b><span class="u">${esc(x.use)}</span>
     <span class="m"><span class="tag ${x.ok?"good":"bad"}">${x.ok?"正常":"停更"}</span>${x.asof?esc(md(x.asof.slice(0,10))):"無資料"}</span>
     <span class="m"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.provider)}</a></span>${x.note?`<span class="m">${esc(x.note)}</span>`:""}</div>`).join("");
+  if(window.TIP){TIP.fold($("#alerts"),Math.max(1,D.alerts.filter(a=>a.on).length));TIP.fold($("#srcs"),2)}
   if(D.stale.length) $("#errs").innerHTML=`<div class="stale">資料停更：${esc(D.stale.join("、"))}，指數可能失準。</div>`;
 
   overlay(D);chart(D);
@@ -154,7 +156,7 @@ function overlay(D){
     const ref=Array.from({length:N+1},(_,t)=>Math.pow(.5,t/3));
     const grid=[0,.25,.5,1].map(v=>`<line x1="${L}" x2="${W-Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v*100}%</text>`).join("");
     const xa=[0,3,6,9,12,15].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="middle" fill="${C.mute}">${t}</text>`).join("");
-    $("#ov").innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="歷次恐慌回落曲線">${grid}${xa}
+    $("#ov").innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="歷次恐慌消退曲線">${grid}${xa}
       ${recent.map(e=>`<polyline points="${path(e.decay)}" fill="none" stroke="${C.line2}" stroke-width="1.5"/>`).join("")}
       <polyline points="${path(ref)}" fill="none" stroke="${C.blue}" stroke-width="2" stroke-dasharray="5 5"/>
       <polyline points="${path(D.decayMed)}" fill="none" stroke="${C.ink}" stroke-width="2.5"/>
@@ -164,8 +166,8 @@ function overlay(D){
       const t=Math.max(0,Math.min(D.decayMed.length-1,Math.round((x-L)/(W-L-Rr)*N)));
       return {x:X(t),y:Y(D.decayMed[t]),html:`高點後第 ${t} 日<br>中位 ${fmt(D.decayMed[t]*100,0)}%　3 日半衰 ${fmt(ref[t]*100,0)}%${live&&live.decay[t]!==undefined?`<br>本次 ${fmt(live.decay[t]*100,0)}%`:""}`};
     });
-    $("#ovt").textContent=`恐慌回落：${D.evCount} 次半衰期中位 ${fmt(D.halfMed,1)} 日`;
-    $("#ovlg").innerHTML=`<span class="lgln"><i style="border-color:${C.ink};border-top-width:3px"></i>全部中位數</span><span class="lgln"><i style="border-color:${C.blue};border-top-style:dashed"></i>3 日半衰</span><span class="lgln"><i style="border-color:${C.line2}"></i>最近 8 次</span>${live?`<span class="lgln"><i style="border-color:${C.red};border-top-width:3px"></i>本次</span>`:""}<span>縱軸：VIX 超額佔高點的比例；橫軸：高點後交易日</span>`;
+    $("#ovt").textContent=`恐慌高點後約 ${fmt(D.halfMed,0)} 天消掉一半`;
+    $("#ovlg").innerHTML=`<span class="lgln"><i style="border-color:${C.ink};border-top-width:3px"></i>全部中位數</span><span class="lgln"><i style="border-color:${C.blue};border-top-style:dashed"></i>3 日半衰</span><span class="lgln"><i style="border-color:${C.line2}"></i>最近 8 次</span>${live?`<span class="lgln"><i style="border-color:${C.red};border-top-width:3px"></i>本次</span>`:""}<span>${D.evCount} 次事件；縱軸為 VIX 超額剩餘比例，橫軸為高點後交易日</span>`;
   }
   draw();window.addEventListener("resize",debounce(draw,200));
 }
@@ -173,7 +175,7 @@ function overlay(D){
 /* ═════ 指數歷史圖 ═════ */
 function chart(D){
   const H=window.RADAR_HIST,LW=window.LightweightCharts,el=$("#tv"),B=D.bins;
-  $("#legend").innerHTML=`<span><i style="background:rgba(227,6,19,.3)"></i>翻轉過程</span><span><i style="background:rgba(11,95,214,.3)"></i>恐慌回落</span><span>下方柱＝共識崩塌指數</span>${B.map((b,k)=>`<span style="white-space:nowrap"><i style="background:${BC[k]}"></i>${b[2]}</span>`).join("")}`;
+  $("#legend").innerHTML=`<span><i style="background:rgba(227,6,19,.3)"></i>恐慌中</span><span><i style="background:rgba(11,95,214,.3)"></i>恐慌消退</span><span>下方柱＝共識崩塌指數</span>${B.map((b,k)=>`<span style="white-space:nowrap"><i style="background:${BC[k]}"></i>${b[2]}</span>`).join("")}`;
   if(!LW||!H||!H.px.SPX){el.innerHTML='<p style="color:var(--mute);padding:20px">圖表資料載入失敗</p>';return}
   const chart=LW.createChart(el,{autoSize:true,
     layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:13},
@@ -216,8 +218,8 @@ function chart(D){
   }
   const bands=new Bands();candle.attachPrimitive(bands);
   const SYMS=["SPX","NDX","KOSPI"].filter(s=>H.px[s]);
-  let sym="SPX",dates=[];
-  $("#symtab").innerHTML=SYMS.map(s=>`<button data-s="${s}" aria-pressed="${s===sym}">${s}</button>`).join("");
+  const SN={SPX:"S&amp;P 500",NDX:"納指 100",KOSPI:"KOSPI"};let sym="SPX",dates=[];
+  $("#symtab").innerHTML=SYMS.map(s=>`<button data-s="${s}" aria-pressed="${s===sym}">${SN[s]}</button>`).join("");
   const RG=[["近 1 年",365],["近 3 年",1095],["全部",0]];let rg=el.clientWidth<560?0:1;
   $("#ranges").innerHTML=RG.map((r,k)=>`<button data-k="${k}" aria-pressed="${k===rg}">${r[0]}</button>`).join("");
   function setRange(){
@@ -228,7 +230,7 @@ function chart(D){
   function phaseAt(d){for(const b of H.bands) if(d>=b.from&&d<=b.to) return b.ph;return null}
   function showOhlc(r){
     if(!r) return;const ph=phaseAt(r[0]),v=smap.get(r[0]),b=bandOf(v,B);
-    $("#ohlc").innerHTML=`<b>${sym}</b><span>${md(r[0])}</span><span>收 <b>${fmt(r[4],2)}</b></span><span>指數 <b style="color:${b===null?C.mute:BC[b]}">${v===undefined?"—":fmt(v,0)}</b></span>${ph?`<span class="ph" style="background:${PH[ph].c}">${PH[ph].n}</span>`:""}`;
+    $("#ohlc").innerHTML=`<b>${SN[sym]}</b><span>${md(r[0])}</span><span>收 <b>${fmt(r[4],2)}</b></span><span>指數 <b style="color:${b===null?C.mute:BC[b]}">${v===undefined?"—":fmt(v,0)}</b></span>${ph?`<span class="ph" style="background:${PH[ph].c}">${PH[ph].n}</span>`:""}`;
   }
   function setSym(){
     const rows=H.px[sym];dates=rows.map(r=>r[0]);
@@ -247,7 +249,7 @@ function chart(D){
 }
 
 /* ═════ 博弈態：條件刻度、K 線上的觸發區間、觸發後走勢、對照全期、EPU ═════ */
-const GCOL={1:C.red,2:"#946000",3:C.blue},GN={1:"臨界時刻",2:"峰值過後",3:"深水靜默"};
+const GCOL={1:C.red,2:"#5c6570",3:C.blue},GN={1:"臨界時刻",2:"峰值過後",3:"深水靜默"};
 const pf=x=>x===null||x===undefined?"—":fmt(x*100,1,1)+"%",pc0=x=>x===null||x===undefined?"—":fmt(x*100,0)+"%";
 function gsView(g,SS){
   $("#gsasof").textContent=md(g.asof);
@@ -262,10 +264,15 @@ function gsView(g,SS){
       ${m.pt?`<div class="pre ${m.pre?"y":"n"}">${esc(m.pt)}</div>`:""}</div>`;
   };
   $("#gsl").innerHTML=g.groups.map(x=>{
-    const cs=x.conds.filter(c=>c.ok!==null),ok=cs.filter(c=>c.ok).length;
+    const cs=x.conds.filter(c=>!c.name.includes("VPIN")),ok=cs.filter(c=>c.ok).length,ms=cs.filter(c=>c.ok===null).length;
     return `<article class="card gsg${x.on?" on":""}" style="--gc:${GCOL[x.k]}">
-      <header><h3>${esc(x.name)}<small>${esc(x.tr)}</small><button type="button" class="tipq" data-g="${x.k}" aria-label="${esc(x.name)}說明">?</button></h3><span class="cnt">${ok}<small>/${cs.length}</small></span></header>
-      ${x.conds.map(meter).join("")}</article>`}).join("");
+      <header><h3>${esc(x.name)}<button type="button" class="tipq" data-g="${x.k}" aria-label="${esc(x.name)}說明">?</button><small>${esc(x.tr)}</small></h3><span class="cnt">${ok}<small>/${cs.length}</small></span></header>
+      ${cs.map(meter).join("")}${ms?`<p class="miss">${ms} 項今天缺資料</p>`:""}</article>`}).join("");
+  /* 手機一次看一組，預設條件成立比例最高的 */
+  const gr=x=>{const c=x.conds.filter(c=>!c.name.includes("VPIN"));return (x.on?1:0)+c.filter(c=>c.ok).length/c.length},best=g.groups.reduce((a,b)=>gr(b)>gr(a)?b:a).k;
+  const pickG=k=>{g.groups.forEach((x,i)=>$("#gsl").children[i].classList.toggle("off",x.k!==k));$("#gspick").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.k===k))};
+  $("#gspick").innerHTML=g.groups.map(x=>`<button type="button" data-k="${x.k}">${esc(x.name)}</button>`).join("");pickG(best);
+  $("#gspick").addEventListener("click",e=>{const b=e.target.closest("button");if(b) pickG(+b.dataset.k)});
   if(!SS||!SS.s){$("#gstv").innerHTML='<p style="color:var(--mute);padding:20px">圖表資料載入失敗</p>';return}
   const S=SS.s,N=S.length,H=63;
   const on={1:[],2:[],3:[]};
@@ -304,7 +311,7 @@ function gsView(g,SS){
 /* 博弈態資產：觸發條件都看 S&P 500 的 VIX、P/C、ADX；換資產只換價格。缺值沿用前一日收盤。 */
 function gsAssets(SS){
   const S=SS.s,N=S.length,A={spx:{name:"S&P 500",short:"S&P 500",o:S.map(r=>r[3]==null?[r[1],r[1],r[1],r[1]]:[r[3],r[4],r[5],r[1]]),vol:true}};
-  if(SS.nq) A.nq={name:"納斯達克 100",short:"納指 100",o:SS.nq};
+  if(SS.nq) A.nq={name:"納指 100",short:"納指 100",o:SS.nq};
   if(SS.gc) A.gc={name:"黃金期貨",short:"黃金",o:SS.gc};
   for(const k in A){let last=null;A[k].c=A[k].o.map(x=>{if(x) last=x[3];return last})}
   return A;
@@ -416,7 +423,7 @@ function gsOverlay(P,M,base,sel,on,S,an){
     <line class="cur" x1="0" x2="0" y1="${T}" y2="${B}" stroke="${C.ink}" opacity="0"/></svg>`;
   attachHover(el,el.querySelector("svg"),x=>{
     const t=Math.max(0,Math.min(H,Math.round((x-L)/(W-L-R)*H)));
-    return {x:X(t),y:T+10,html:`觸發後第 ${t} 日<br>${ks.map(k=>`<span style="color:${k===2?"#e0b040":k===1?"#ff8a8f":"#8fb7ff"}">${GN[k]}</span> ${pf(M[k][t])}`).join("<br>")}<br>全期 ${pf(base[t])}`};
+    return {x:X(t),y:T+10,html:`觸發後第 ${t} 日<br>${ks.map(k=>`<span style="color:${k===2?"#c3c9d1":k===1?"#ff8a8f":"#8fb7ff"}">${GN[k]}</span> ${pf(M[k][t])}`).join("<br>")}<br>全期 ${pf(base[t])}`};
   });
   $("#gsovt").innerHTML=`觸發後走勢 <span class="hmeta">${esc(an)}・${sel?`${P[sel].length} 次`:"中位數"}</span>`;
   $("#gsovlg").innerHTML=`${ks.map(k=>`<span class="lgln"><i style="border-color:${GCOL[k]};border-top-width:3px"></i>${GN[k]}${sel?"中位數":""}</span>`).join("")}${sel?`<span class="lgln"><i style="border-color:${GCOL[sel]};opacity:.35"></i>各次</span>`:""}<span class="lgln"><i style="border-color:${C.mute};border-top-style:dashed"></i>全期</span>`;

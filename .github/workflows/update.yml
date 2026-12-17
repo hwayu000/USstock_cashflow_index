@@ -1,8 +1,9 @@
 name: update-dashboard
 on:
   schedule:
-    - cron: "30 22 * * 0-4"
-    - cron: "30 13 * * 1-5"
+    - cron: "30 22 * * 1-5"   # 美股收盤後
+    - cron: "15 4 * * 2-6"    # Cboe 看跌看漲比公布後
+    - cron: "30 13 * * 1-5"   # 紐約聯儲公布前一日 SOFR 後
   workflow_dispatch:
 permissions:
   contents: write
@@ -24,10 +25,16 @@ jobs:
         run: python borrow/scripts/update.py || echo "::warning::借錢成本雷達更新失敗，沿用上次資料"
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+      - name: 更新去槓桿雷達
+        run: python delever/scripts/update.py || echo "::warning::去槓桿雷達更新失敗，沿用上次資料"
+      - name: 核對資料來源
+        run: python scripts/audit.py || echo "::warning::來源核對失敗，沿用上次結果"
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       - name: 提交新資料
         run: |
           git config user.name "dashboard-bot"
           git config user.email "dashboard-bot@users.noreply.github.com"
-          git add data/ consensus/data/ borrow/data/
+          git add data/ consensus/data/ borrow/data/ delever/data/
           git diff --cached --quiet || git commit -m "data: $(date -u +'%Y-%m-%d %H:%M') UTC"
           git push

@@ -4,14 +4,14 @@
 
 資料源（皆免金鑰）：
   SOFR、聯邦基金目標區間 → 紐約聯儲 Markets API
-  SOMA 短債持有（算 RMP 四週增持）→ 紐約聯儲 SOMA summary
+  聯儲持有證券總額（算四週淨買進）→ 紐約聯儲 SOMA summary；用總額才不會把房貸債到期改買短債算成放水；total 不含抗通膨債的通膨補償
   NQ=F、ES=F、GC=F 日線 → Yahoo
 
 IORB（2021/7 前為 IOER）= 目標區間上限 + 技術調整（下表），與聯儲公告一致。
 
 判定規則（逐日狀態機）：
   進入錢荒：近 5 個交易日中有 ≥3 天 SOFR−IORB > 5bp（排除月底一兩天的跳升）
-  轉入補水：錢荒中 RMP（SOMA 短債四週增持）≥ 200 億美元
+  轉入補水：錢荒中聯儲持有證券四週淨增 ≥ 200 億美元
   錢荒解除：SOFR−IORB 連續 3 個交易日 ≤ 0（與儀表板「錢荒解除」推播條件相同）
   修復期　：解除後 20 個交易日
 """
@@ -19,6 +19,8 @@ import bisect, json, os, sys, time, urllib.request
 from datetime import datetime, timezone
 
 sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import yh  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "history.json")
 UA = {"User-Agent": "Mozilla/5.0 (gold-liquidity-dashboard)"}
@@ -28,7 +30,7 @@ BEGIN = "2018-04-02"  # SOFR 起始日
 IOR_OFFSET = [("2000-01-01", 0), ("2018-06-14", -5), ("2018-12-20", -10), ("2019-05-02", -15),
               ("2019-09-19", -20), ("2020-01-30", -15), ("2021-06-17", -10)]
 
-SYMS = [("NQ", "NQ=F", "那斯達克 100 期貨"), ("ES", "ES=F", "標普 500 期貨"), ("GC", "GC=F", "黃金期貨")]
+SYMS = [("NQ", "NQ=F", "納指 100 期貨"), ("ES", "ES=F", "S&P 500 期貨"), ("GC", "GC=F", "黃金期貨")]
 RECOVER_DAYS = 20
 AFTER_DAYS = 60
 
@@ -64,45 +66,24 @@ def nyfed(path):
     return {r["effectiveDate"]: r for r in rows}
 
 
-def soma_bills():
+def soma_total():
     rows = json.loads(get("https://markets.newyorkfed.org/api/soma/summary.json"))["soma"]["summary"]
-    return [(r["asOfDate"], float(r["bills"]) / 1e9) for r in rows if r["asOfDate"] >= "2017-12-01"]
+    return [(r["asOfDate"], float(r["total"]) / 1e9) for r in rows if r["asOfDate"] >= "2017-12-01"]
 
 
 def yahoo_ohlc(sym):
-    j = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?period1=1522627200&period2=4102444800&interval=1d"))
-    r = j["chart"]["result"][0]
-    q = r["indicators"]["quote"][0]
-    out, seen = [], set()
-    for t, o, h, l, c in zip(r["timestamp"], q["open"], q["high"], q["low"], q["close"]):
-        if None in (o, h, l, c):
-            continue
-        d = datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")
-        if d in seen:
-            continue
-        seen.add(d)
-        out.append([d, round(o, 2), round(h, 2), round(l, 2), round(c, 2)])
-    return out
+    return [[r["d"]] + [round(r[k], 2) for k in "ohlc"] for r in yh.closed(yh.daily(sym, "2018-04-02")) if None not in (r["o"], r["h"], r["l"])]
 
 
 def offset(d):
     return [o for dd, o in IOR_OFFSET if dd <= d][-1]
 
 
-def build():
-    sofr, effr = nyfed("secured/sofr"), nyfed("unsecured/effr")
-    spread = [(d, round((sofr[d]["percentRate"] - effr[d]["targetRateTo"]) * 100 - offset(d), 1))
-              for d in sorted(sofr) if d in effr]
+PHASE_NO = {"normal": 0, "crunch": 1, "refill": 2, "recover": 3}
 
-    bills = soma_bills()
-    rmp = [(bills[i][0], bills[i][1] - bills[i - 4][1]) for i in range(4, len(bills))]
-    rd = [d for d, _ in rmp]
 
-    def rmp_at(d):
-        i = bisect.bisect_right(rd, d) - 1
-        return rmp[i][1] if i >= 0 else 0
-
-    # 逐日狀態機
+def classify(spread, net_at):
+    """逐日狀態機：頁面卡片、圖表色帶、TG 推播都只用這一份結果。回傳 (區段, 目前狀態)。"""
     bands, st, left = [], "normal", 0
     for i, (d, v) in enumerate(spread):
         win = [x for _, x in spread[max(0, i - 4):i + 1]]
@@ -111,7 +92,7 @@ def build():
         elif st in ("crunch", "refill"):
             if i >= 2 and all(x <= 0 for _, x in spread[i - 2:i + 1]):
                 st, left = "recover", RECOVER_DAYS
-            elif st == "crunch" and rmp_at(d) >= 20:
+            elif st == "crunch" and net_at(d) >= 20:
                 st = "refill"
         elif st == "recover":
             left -= 1
@@ -119,18 +100,34 @@ def build():
                 st = "normal"
         if bands and bands[-1]["phase"] == st:
             bands[-1]["to"] = d
+            bands[-1]["n"] += 1
         else:
-            bands.append({"phase": st, "from": d, "to": d})
-    live_phase = bands[-1]["phase"] if bands else "normal"
-    bands = [b for b in bands if b["phase"] != "normal"]
-
-    # 本次：最近一段連續 SOFR > IORB（尚未達歷史進場門檻時，單獨標「進行中」）
-    cur_from = None
-    for d, v in reversed(spread):
-        if v > 0:
-            cur_from = d
-        else:
+            bands.append({"phase": st, "from": d, "to": d, "n": 1})
+    cold = 0
+    for _, x in reversed(spread):
+        if x > 0:
             break
+        cold += 1
+    b = bands[-1]
+    live = {"phase": b["phase"], "no": PHASE_NO[b["phase"]], "since": b["from"], "day": b["n"], "asof": spread[-1][0],
+            "hot5": sum(x > 5 for _, x in spread[-5:]), "cold": min(cold, 3), "recoverDays": RECOVER_DAYS}
+    return [{k: x[k] for k in ("phase", "from", "to")} for x in bands if x["phase"] != "normal"], live
+
+
+def build():
+    sofr, effr = nyfed("secured/sofr"), nyfed("unsecured/effr")
+    spread = [(d, round((sofr[d]["percentRate"] - effr[d]["targetRateTo"]) * 100 - offset(d), 1))
+              for d in sorted(sofr) if d in effr]
+
+    soma = soma_total()
+    net = [(soma[i][0], soma[i][1] - soma[i - 4][1]) for i in range(4, len(soma))]
+    nd = [d for d, _ in net]
+
+    def net_at(d):
+        i = bisect.bisect_right(nd, d) - 1
+        return net[i][1] if i >= 0 else 0
+
+    bands, live = classify(spread, net_at)
 
     # 把 錢荒→補水→修復 串成事件
     episodes = []
@@ -145,18 +142,9 @@ def build():
         e["peak"] = max(seg) if seg else None
         e["days"] = len(seg)
 
-    live = None
-    if live_phase in ("crunch", "refill") and episodes:
-        live = episodes[-1]["crunch"][0]
-    elif cur_from:
-        live = cur_from
-    if live:
-        seg = [x for d, x in spread if d >= live]
-        now = {"key": "now", "name": "本次（進行中）", "crunch": [live, spread[-1][0]], "peak": max(seg), "days": len(seg), "live": True}
-        if live_phase in ("crunch", "refill") and episodes and episodes[-1]["crunch"][0] == live:
-            episodes[-1].update(now)
-        else:
-            episodes.append(now)
+    if live["phase"] != "normal" and episodes:   # 尚未回到平常的最後一次事件＝本次
+        episodes[-1]["live"] = True
+        live["refilled"] = "refill" in episodes[-1]   # 這一次有沒有經過補水
 
     # 指數日線與事件表現
     px, stats = {}, {}
@@ -188,11 +176,12 @@ def build():
 
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "rule": {"enter": "5 日內 ≥3 天 SOFR−IORB > 5bp", "refill": "RMP 四週增持 ≥ 200 億美元",
+        "rule": {"enter": "5 日內 ≥3 天 SOFR−IORB > 5bp", "refill": "聯儲四週淨買債 ≥ 200 億美元",
                  "exit": "SOFR−IORB 連續 3 日 ≤ 0", "recover": f"解除後 {RECOVER_DAYS} 個交易日", "after": AFTER_DAYS},
         "symbols": [{"key": k, "sym": s, "name": n} for k, s, n in SYMS],
-        "bands": bands, "episodes": episodes, "px": px,
+        "bands": bands, "live": live, "episodes": episodes, "px": px,
         "spread": [[d, v] for d, v in spread],
+        "soma": [[d, round(v, 1)] for d, v in soma[-60:]],   # 聯儲持有證券，十億美元（週三值）
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     txt = json.dumps(out, ensure_ascii=False, separators=(",", ":"))

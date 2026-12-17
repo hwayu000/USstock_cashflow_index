@@ -209,6 +209,9 @@ tr.nowrow td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
 .gp .pl i{font-style:normal;margin-left:8px;color:var(--dim)}
 @media(max-width:820px){.gp.k{height:300px}.gp{height:92px}}
 .gscmp{margin-top:20px}
+.gspick{display:none}
+@media(max-width:700px){.gspick{display:flex;margin-bottom:14px}.gspick button{flex:1;text-align:center;padding:9px 2px}.gsg.off{display:none}}
+.gsg .miss{margin:0;font:600 14px var(--cjk);color:var(--mute)}
 .gbar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:6px 12px;align-items:center;margin-top:6px}
 .gbar span{font:700 15px var(--cjk);color:var(--ink2)}
 .gbar i{position:relative;height:14px}
@@ -298,7 +301,7 @@ tr.curbin td:first-child{box-shadow:inset 4px 0 0 var(--pc)}
 </head>
 <body>
 <header class="bar"><div class="in">
-  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="none" stroke="#0f1114" stroke-width="1.5"/><path d="M3.5 18.5c2 0 2.6-3.2 4-3.2s1.7 2.2 3 2.2 2-10.5 4.8-10.5 3.2 11.5 7.2 11.5" fill="none" stroke="#e30613" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="tabs" aria-label="儀表板切換"><a href="../overview/index.html">總覽</a><a href="../index.html">黃金錢荒</a><a aria-current="page">共識崩塌</a><a href="../borrow/index.html">借錢成本</a></span></div>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="none" stroke="#0f1114" stroke-width="1.5"/><path d="M3.5 18.5c2 0 2.6-3.2 4-3.2s1.7 2.2 3 2.2 2-10.5 4.8-10.5 3.2 11.5 7.2 11.5" fill="none" stroke="#e30613" stroke-width="1.9" stroke-linecap="round"/></svg></span><div class="tabs" role="navigation" aria-label="儀表板切換"><a href="../index.html">總覽</a><a href="../liquidity/index.html">黃金錢荒</a><a href="../borrow/index.html">借錢成本</a><a href="../delever/index.html">去槓桿</a><a aria-current="page">共識崩塌</a></div></div>
   <span class="live" id="stamp">—</span>
   <nav><a href="#hist">指數歷史</a><a href="#comp">成分</a><a href="#gs">博弈態</a><a class="go" href="機制說明.html">機制說明<i>→</i></a></nav>
 </div></header>
@@ -326,14 +329,14 @@ tr.curbin td:first-child{box-shadow:inset 4px 0 0 var(--pc)}
     </div>
     <div class="cmp">
       <div class="card tblcard">
-        <div class="calhead"><h3>指數落在各區之後 21 日 <span class="hmeta" id="calr"></span></h3></div>
-        <div class="tblwrap"><table>
-          <thead><tr><th>區間</th><th>出現比例</th><th>SPX 回撤超過 5%</th><th>回撤超過 10%</th></tr></thead>
+        <div class="calhead"><h3>各區之後 21 日的 S&amp;P&nbsp;500 <span class="hmeta" id="calr"></span></h3></div>
+        <div class="tblwrap"><table class="calt">
+          <thead><tr><th>區間</th><th>出現比例</th><th>跌逾 5%</th><th>跌逾 10%</th></tr></thead>
           <tbody id="cal"></tbody></table></div>
         <p class="calnote" id="calnote"></p>
       </div>
       <div class="card ovcard">
-        <h3 id="ovt">恐慌回落曲線</h3>
+        <h3 id="ovt">恐慌消退曲線</h3>
         <div class="svgwrap" id="ov" style="margin-top:12px"></div>
         <div class="lg" id="ovlg"></div>
       </div>
@@ -351,6 +354,7 @@ tr.curbin td:first-child{box-shadow:inset 4px 0 0 var(--pc)}
 
   <section class="sec" id="gs">
     <div class="sechead"><div><h2>博弈態切換訊號</h2></div><span class="meta" id="gsasof"></span></div>
+    <div class="seg gspick" id="gspick" role="group" aria-label="博弈態"></div>
     <div class="gsgrid" id="gsl"></div>
     <div class="card chartcard gschart">
       <div class="ctool">

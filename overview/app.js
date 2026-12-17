@@ -1,51 +1,73 @@
 (function(){
-/* 總覽：錢荒、共識崩塌、借錢成本、博弈態疊在同一條時間軸。
-   顏色分工：背景色帶只給博弈態（三組）；錢荒用柱色、兩個指數用線色分區，彼此不共用背景，避免撞色。 */
+/* 總覽：錢荒、借錢成本、去槓桿、共識崩塌、博弈態疊在同一條時間軸。
+   顏色分工：背景色帶只給博弈態（三組）；錢荒用柱色、三個指數用線色分區，彼此不共用背景，避免撞色。 */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const C={red:"#e30613",blue:"#0b5fd6",green:"#00875a",amber:"#d69600",ink:"#0f1114",mute:"#5c6570"};
 const BC=["#00875a","#946000","#c2410c","#e30613"],BN=["低","中","偏高","高"];
 const zone=v=>v==null?null:v<40?0:v<60?1:v<75?2:3;
-const GCOL={1:C.red,2:"#946000",3:C.blue},GN={1:"臨界時刻",2:"峰值過後",3:"深水靜默"};
-const PH={crunch:["錢荒",C.red],refill:["補水",C.blue],recover:["修復",C.green]},PHN=["","crunch","refill","recover"];
+const GCOL={1:C.red,2:"#5c6570",3:C.blue},GN={1:"臨界時刻",2:"峰值過後",3:"深水靜默"};
+const PH={normal:["平常",C.ink],crunch:["錢荒",C.red],refill:["補水",C.blue],recover:["修復",C.green]},PHN=["normal","crunch","refill","recover"];
 function fmt(v,d,sign){if(v===null||v===undefined||isNaN(v)) return "—";const s=Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});return (v<0?"−":sign&&v>0?"+":"")+s}
 const md=d=>{const p=d.split("-");return `${p[0]}/${+p[1]}/${+p[2]}`};
 const Q=id=>`<button type="button" class="tipq" id="${id}" aria-label="說明">?</button>`;
 const pf=x=>x==null?"—":fmt(x*100,1,1)+"%";
 
 function render(){
-  const G=window.GSS,R=window.RADAR,B=window.BORROW,BH=window.BORROW_HIST,D=window.DASH,H=window.HIST;
+  const G=window.GSS,R=window.RADAR,B=window.BORROW,BH=window.BORROW_HIST,D=window.DASH,H=window.HIST,L=window.DELEVER,LH=window.DELEVER_HIST;
   if(!G||!G.s){$("#errs").innerHTML='<div class="stale">資料載入失敗</div>';return}
-  const stamps=[D&&D.updated,R&&R.updated,B&&B.updated].filter(Boolean).sort();
+  const stamps=[D&&D.updated,R&&R.updated,B&&B.updated,L&&L.updated].filter(Boolean).sort();
   const t=Date.parse((stamps[stamps.length-1]||"").replace(" UTC","Z").replace(" ","T"));
   $("#stamp").textContent=isNaN(t)?"—":"更新 "+new Date(t).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
 
-  /* 四張狀態卡 */
-  const tiles=[];
-  if(D){const by={};D.indicators.forEach(i=>by[i.id]=i);const p=PH[PHN[D.phase]];
-    tiles.push(`<a class="card tile hov" href="../index.html" style="--tc:${p[1]}"><h3>黃金錢荒<span>${Q("t-money")}<i>→</i></span></h3><div class="v">${p[0]}期<small></small></div><div class="s">SOFR − IORB ${fmt(by.spread.value,1,1)} bp</div></a>`)}
-  if(R&&R.sig){const s=R.sig,z=zone(s.score);
-    tiles.push(`<a class="card tile hov" href="../consensus/index.html" style="--tc:${BC[z]}"><h3>共識崩塌<span>${Q("t-ci")}<i>→</i></span></h3><div class="v">${fmt(s.score,0)}<small>${BN[z]}</small></div><div class="s">${esc(R.phaseName)}</div></a>`)}
-  if(B&&B.sig){const s=B.sig,z=zone(s.score);
-    tiles.push(`<a class="card tile hov" href="../borrow/index.html" style="--tc:${BC[z]}"><h3>借錢成本<span>${Q("t-bi")}<i>→</i></span></h3><div class="v">${fmt(s.score,0)}<small>${BN[z]}</small></div><div class="s">前一日 ${fmt(s.scorePrev,0)}</div></a>`)}
-  if(R&&R.gs){const on=R.gs.groups.find(x=>x.on);
-    tiles.push(`<a class="card tile hov" href="../consensus/index.html#gs" style="--tc:${on?GCOL[on.k]:C.ink}"><h3>博弈態<i>→</i></h3><div class="gsd">${R.gs.groups.map(x=>{const cs=x.conds.filter(c=>c.ok!==null),ok=cs.filter(c=>c.ok).length;
-      return `<span style="color:${x.on?GCOL[x.k]:""}"><b style="color:${x.on?GCOL[x.k]:ok?C.ink:"var(--dim)"}">${ok}<small>/${cs.length}</small></b>${esc(x.name)}${Q("t-gs"+x.k)}</span>`}).join("")}</div></a>`)}
+  /* 四張狀態卡：各自標資料日期，下方是同區間的歷史結果對照平常 */
+  const tiles=[],dd=d=>d?`<time>${md(d).slice(5)}${d?"":""}</time>`:"";
+  const tile=(href,name,id,date,col,v,rows,stale)=>tiles.push(`<article class="card tile hov" style="--tc:${col}"><h2><a href="${href}">${name}</a>${Q(id)}${stale?'<time style="color:var(--red)">資料停更</time>':dd(date)}</h2>${v}<dl>${rows}</dl></article>`);
+  const idx3=(href,name,id,date,s,cal,stale,pv)=>{const z=zone(s.score),b=cal.bins[z];
+    tile(href,name,id,date,BC[z],`<div class="v">${fmt(s.score,0)}<small>${BN[z]}</small></div>`,
+      `<dt>${pv||"前一日"}</dt><dd>${fmt(s.scorePrev,0)}</dd><dt>21 日內美股跌逾 10%</dt><dd>${fmt(b.d10,1)}%</dd><dt class="b">平常</dt><dd class="b">${fmt(cal.base.d10,1)}%</dd>`,stale)};
+  if(D){const by={};D.indicators.forEach(i=>by[i.id]=i);const p=PH[PHN[D.phase]],V=D.live;
+    tile("liquidity/index.html","黃金錢荒","t-money",by.spread.date,p[1],`<div class="v w">${p[0]}期</div>`,
+      `<dt>${md(V.since).slice(5)} 起</dt><dd>第 ${V.day} 日</dd><dt>隔夜資金利差</dt><dd>${fmt(by.spread.value,1,1)} bp</dd><dt>資金面紅燈</dt><dd>${D.stress}／${D.indicators.filter(i=>i.group==="repo"||i.group==="pipe").length}</dd>`,D.stale.length)}
+  if(B&&B.sig) idx3("borrow/index.html","借錢成本","t-bi",B.asof,B.sig,B.cal,B.stale.length);
+  if(L&&L.sig) idx3("delever/index.html","去槓桿","t-dl",L.asof,L.sig,L.cal,L.stale.length,L.sig.monthNew?`融資 ${+L.sig.month.slice(5)} 月資料公布前`:"");
+  if(R&&R.sig) idx3("consensus/index.html","共識崩塌","t-ci",R.asof,R.sig,R.cal,(R.stale||[]).length);
   $("#tiles").innerHTML=tiles.join("");
+
+  /* 觸發中的警示：四頁彙整；已在高區就不重複列「偏高」 */
+  const AL=[[D,"黃金錢荒","liquidity/index.html"],[B,"借錢成本","borrow/index.html"],[L,"去槓桿","delever/index.html"],[R,"共識崩塌","consensus/index.html"]]
+    .flatMap(([X,n,u])=>{const a=X&&X.alerts||[],hi=a.some(x=>x.id==="hi"&&x.on);return a.filter(x=>x.on&&!(x.id==="mid"&&hi)).map(x=>x.id==="settle"?{...x,n:"黃金錢荒",u:"liquidity/index.html#settle"}:{...x,n,u})});
+  AL.sort((a,b)=>(a.kind==="good")-(b.kind==="good"));
+  $("#onl").innerHTML=AL.length?AL.map(a=>`<li><a href="${a.u}"><i class="${a.kind==="good"?"good":""}"></i><b>${esc(a.name)}<small>${a.n}</small></b><span>${esc(a.now)}</span></a></li>`).join(""):"<li>目前沒有</li>";
+
+  if(R&&R.gs) $("#gsb").innerHTML=R.gs.groups.map(x=>{const cs=x.conds.filter(c=>!c.name.includes("VPIN")),ok=cs.filter(c=>c.ok).length,ms=cs.filter(c=>c.ok===null).length;
+    return `<div class="${x.on?"on":""}" style="--gc:${GCOL[x.k]}"><b>${esc(x.name)}${Q("t-gs"+x.k)}</b><p>${ok}／${cs.length}<small>${x.on?"已觸發":"條件成立"}</small></p><span>${x.last?`上次 ${md(x.last)}`:""}${ms?`　${ms} 項缺資料`:""}</span></div>`}).join("");
+
   if(window.TIP){const b=id=>document.getElementById(id);
     if(D&&H) TIP.bind(b("t-money"),TIP.money(PHN[D.phase],H.rule,H.episodes));
     if(R&&R.cal) TIP.bind(b("t-ci"),TIP.zone("consensus",R.cal.bins,R.cal.base,zone(R.sig.score),R.sig.score));
     if(B&&B.cal) TIP.bind(b("t-bi"),TIP.zone("borrow",B.cal.bins,B.cal.base,zone(B.sig.score),B.sig.score));
+    if(L&&L.cal) TIP.bind(b("t-dl"),TIP.zone("delever",L.cal.bins,L.cal.base,zone(L.sig.score),L.sig.score));
     if(R&&R.gs) R.gs.groups.forEach(x=>TIP.bind(b("t-gs"+x.k),TIP.gs(x.k,x.bt,R.gs.base,"S&P 500")))}
+
+  /* 資料來源：每日拿第二來源逐筆對 */
+  const SR=window.SRC;
+  if(SR){const n=k=>SR.rows.filter(r=>r.state===k).length;
+    $("#srcmeta").innerHTML=`<b>${n("ok")}</b> 項與第二來源一致　<b>${n("single")}</b> 項沒有免費第二來源${n("diff")?`　<b>${n("diff")}</b> 項有差異`:""}${n("skip")?`　<b>${n("skip")}</b> 項今天沒比對到`:""}`;
+    const st=r=>r.stale?["bad","停更",""]:r.state==="ok"?["good","一致",`${r.second}，${r.n} 筆${r.corr!=null?`，相關 ${r.corr}`:""}`]:r.state==="diff"?["bad","有差異",`${r.second}，${r.n} 筆中 ${r.bad} 筆不同`]:r.state==="skip"?["","今天沒比對到",r.second]:["","單一來源",""];
+    const rk=r=>r.stale||r.state==="diff"?0:r.state==="skip"?1:r.state==="ok"?2:3;
+    $("#srcs").innerHTML=[...SR.rows].sort((a,b)=>rk(a)-rk(b)).map(r=>{const s=st(r);return `<tr><td>${esc(r.name)}<small>${esc(r.pages)}</small></td><td>${esc(r.src)}</td><td class="d">${r.asof?md(r.asof):"—"}</td><td><span class="tag ${s[0]}">${s[1]}</span><small>${esc(s[2])}</small></td></tr>`}).join("");
+    const m=$("#srcmore");m.textContent=`看全部 ${SR.rows.length} 項`;m.addEventListener("click",()=>{$("#src .srctbl").classList.add("all");m.remove()})}
 
   /* 對齊到博弈態交易日 */
   const S=G.s,N=S.length,dates=S.map(r=>r[0]),idx=new Map(dates.map((d,i)=>[d,i]));
   const alignMap=arr=>{const m=new Map(arr);return dates.map(d=>m.has(d)?m.get(d):null)};
   const ci=G.ci||new Array(N).fill(null);
   const bi=BH&&BH.score?alignMap(BH.score):new Array(N).fill(null);
+  const dl=LH&&LH.score?alignMap(LH.score):new Array(N).fill(null);
   const sp=H&&H.spread?alignMap(H.spread):new Array(N).fill(null);
   const AS={spx:{name:"S&P 500",short:"S&P 500",o:S.map(r=>r[3]==null?[r[1],r[1],r[1],r[1]]:[r[3],r[4],r[5],r[1]])}};
-  if(G.nq) AS.nq={name:"納斯達克 100",short:"納指 100",o:G.nq};
+  if(G.nq) AS.nq={name:"納指 100",short:"納指 100",o:G.nq};
   if(G.gc) AS.gc={name:"黃金期貨",short:"黃金",o:G.gc};
   for(const k in AS){let last=null;AS[k].c=AS[k].o.map(x=>{if(x) last=x[3];return last})}
   let asset="spx";
@@ -78,11 +100,12 @@ function render(){
     }
   }
 
-  const el=$("#ovtv"),mob=el.clientWidth<560;
+  const el=$("#ovtv"),mob=matchMedia("(max-width:820px)").matches;
   const PANES=[
-    {id:"sp",name:"錢荒 SOFR − IORB",dg:1,unit:" bp",lines:[0,5]},
-    {id:"ci",name:"共識崩塌指數",dg:0,lines:[40,60,75]},
-    {id:"bi",name:"借錢成本指數",dg:0,lines:[40,60,75]},
+    {id:"sp",name:"隔夜資金利差",short:"錢荒",arr:sp,raw:H&&H.spread,dg:1,unit:" bp",lines:[0,5]},
+    {id:"bi",name:"借錢成本",short:"借錢",arr:bi,raw:BH&&BH.score,dg:0,lines:[40,60,75]},
+    {id:"dl",name:"去槓桿",short:"去槓桿",arr:dl,raw:LH&&LH.score,dg:0,lines:[40,60,75]},
+    {id:"ci",name:"共識崩塌",short:"共識",arr:ci,raw:null,dg:0,lines:[40,60,75]},
   ];
   el.innerHTML=`<div class="gp k" id="gp-k"></div>`+PANES.map(p=>`<div class="gp" id="gp-${p.id}"><div class="pl" id="pl-${p.id}"></div></div>`).join("");
   const base=(last,logo)=>({autoSize:true,
@@ -109,14 +132,13 @@ function render(){
       // 負利差（錢很鬆）最深到 −100bp 以上，會把正值壓扁；刻度下限固定 −15，數值仍照實顯示在左上
       se.applyOptions({autoscaleInfoProvider:o=>{const r=o();return r?{priceRange:{minValue:-15,maxValue:Math.max(20,r.priceRange.maxValue)}}:null}});
     }else{
-      const arr=p.id==="ci"?ci:bi;
+      const arr=p.arr;
       se=ch.addLineSeries({lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:{type:"price",precision:0,minMove:1}});
       se.setData(dates.map((d,i)=>{const v=arr[i];return v==null?{time:d}:{time:d,value:v,color:BC[zone(v)]}}));
       se.applyOptions({autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})});
     }
     p.lines.forEach(v=>se.createPriceLine({price:v,color:"rgba(15,17,20,.35)",lineWidth:1,lineStyle:2,axisLabelVisible:v!==60,title:""}));
     const b=new Bands({phase:p.id==="sp"});se.attachPrimitive(b);bands.push(b);
-    p.arr=p.id==="sp"?sp:p.id==="ci"?ci:bi;
     charts.push(ch);sers.push(se);vals.push(i=>p.arr[i]);
   });
 
@@ -134,7 +156,7 @@ function render(){
     const tag=x=>x?`<i>${md(x).slice(5)}</i>`:"";
     const [spv,spd]=at(sp,H&&H.spread),ph=phaseAt(spd||d);
     $("#pl-sp").innerHTML=`${PANES[0].name}<b>${spv==null?"—":fmt(spv,1,1)+" bp"}</b>${tag(spd)}${ph?`<span class="z" style="background:${PH[ph][1]}">${PH[ph][0]}</span>`:""}`;
-    [["ci",ci,null],["bi",bi,BH&&BH.score]].forEach(([id,a0,raw])=>{const [v,vd]=at(a0,raw),z=zone(v);$("#pl-"+id).innerHTML=`${PANES.find(p=>p.id===id).name}<b>${fmt(v,0)}</b>${tag(vd)}${z!=null?`<span class="z" style="background:${BC[z]}">${BN[z]}</span>`:""}`});
+    PANES.slice(1).forEach(({id,arr:a0,raw})=>{const [v,vd]=at(a0,raw),z=zone(v);$("#pl-"+id).innerHTML=`${PANES.find(p=>p.id===id).name}<b>${fmt(v,0)}</b>${tag(vd)}${z!=null?`<span class="z" style="background:${BC[z]}">${BN[z]}</span>`:""}`});
   };
   // 最後一個有值的日子（各序列更新時間不同）
   show(N-1);
@@ -156,6 +178,15 @@ function render(){
   setRange();
   $("#range").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;rg=+b.dataset.k;
     $("#range").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));setRange()});
+
+  /* 手機一次只放一個副圖，跟 K 線同屏才對得到 */
+  let pane="sp";
+  const setPane=k=>{pane=k;PANES.forEach((p,n)=>{const on=!mob||p.id===k;$("#gp-"+p.id).classList.toggle("off",!on);charts[n+1].applyOptions({timeScale:{visible:mob?on:n===PANES.length-1}})});
+    $("#pane").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===k));
+    requestAnimationFrame(()=>{const r=kc.timeScale().getVisibleLogicalRange();if(r) charts.forEach(c=>c!==kc&&c.timeScale().setVisibleLogicalRange(r))})};
+  $("#pane").innerHTML=PANES.map(p=>`<button data-k="${p.id}">${p.short}</button>`).join("");
+  $("#pane").addEventListener("click",e=>{const b=e.target.closest("button");if(b) setPane(b.dataset.k)});
+  if(mob) setPane(pane);
 
   $("#lg").innerHTML=[1,2,3].map(k=>`<span><i style="background:${GCOL[k]}2e;box-shadow:inset 0 -3px 0 ${GCOL[k]}99"></i>${GN[k]}${Q("l-gs"+k)}</span>`).join("")
     +[["crunch","錢荒",C.red],["refill","補水",C.blue],["recover","修復",C.green]].map(([k,n,c])=>`<span><i style="background:${c}"></i>${n}${Q("l-"+k)}</span>`).join("")
