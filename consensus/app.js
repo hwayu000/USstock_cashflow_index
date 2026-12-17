@@ -431,7 +431,7 @@ function gsOverlay(P,M,base,sel,on,S,an){
     [lo,hi]=big?FULL.fit([...base,...ks.flatMap(k=>M[k]),...(sel?P[sel].flat():[])].filter(v=>v!=null)).map((v,i)=>i?Math.min(.3,v):Math.max(-.3,v)):[-.1,.1];
   const X=t=>L+(W-L-R)*t/H,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
   const pl=a=>a.map((v,t)=>v===null?"":`${X(t).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).join(" ");
-  const gs=hi-lo>.3?.1:.05,grid=Array.from({length:Math.floor((hi-lo)/gs+1.001)},(_,i)=>Math.round((Math.ceil(lo/gs-.001)+i)*gs*100)/100).filter(v=>v<=hi+.001).map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${Math.round(v*100)}%</text>`).join("");
+  const gs=hi-lo>.3?.1:.05,grid=Array.from({length:Math.floor((hi-lo)/gs+1.001)},(_,i)=>Math.round((Math.ceil(lo/gs-.001)+i)*gs*100)/100).filter(v=>v<=hi+.001).map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":v<0?"−":""}${Math.abs(Math.round(v*100))}%</text>`).join("");
   const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="${t===63&&!big?"end":"middle"}" fill="${C.mute}">${t} 日</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
   const thin=sel?P[sel].map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${GCOL[sel]}" stroke-opacity=".22" stroke-width="1.2"/>`).join(""):"";
   el.innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="觸發後走勢">${grid}${xa}${thin}

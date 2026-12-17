@@ -193,7 +193,7 @@ function zoneView(cal,cur,from){
       [lo,hi]=big?FULL.fit([...PB.map(v=>v[1]),...ks.flatMap(k=>PS[k].flatMap(v=>sel>=0?v:[v[1]]))].filter(v=>v!=null)):[-.1,.1];
     const X=t=>L+(W-L-R)*t/HZ,Y=v=>B-(B-T)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);
     const pl=(P,j)=>P.map((v,t)=>v[j]==null?"":`${X(t).toFixed(1)},${Y(v[j]).toFixed(1)}`).filter(Boolean).join(" ");
-    const grid=Array.from({length:Math.round((hi-lo)/.05)+1},(_,i)=>Math.round((lo+i*.05)*100)/100).map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":""}${Math.round(v*100)}%</text>`).join("");
+    const grid=Array.from({length:Math.round((hi-lo)/.05)+1},(_,i)=>Math.round((lo+i*.05)*100)/100).map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?C.line2:C.line}"/><text x="${L-6}" y="${Y(v)+5}" font-size="14" text-anchor="end" fill="${C.mute}">${v>0?"+":v<0?"−":""}${Math.abs(Math.round(v*100))}%</text>`).join("");
     const xa=[0,21,42,63].map(t=>`<text x="${X(t)}" y="${HH-12}" font-size="14" text-anchor="${t===63&&!big?"end":"middle"}" fill="${C.mute}">${t} 日</text><line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${B}" stroke="${t===21?C.line2:"transparent"}" stroke-dasharray="3 4"/>`).join("");
     const band=sel>=0?`<polygon points="${PS[sel].map((v,t)=>`${X(t).toFixed(1)},${Y(v[2]).toFixed(1)}`).join(" ")} ${PS[sel].map((v,t)=>`${X(t).toFixed(1)},${Y(v[0]).toFixed(1)}`).reverse().join(" ")}" fill="#0f1114" fill-opacity=".07"/>`:"";
     el.innerHTML=`<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="各區之後走勢">${grid}${xa}${band}

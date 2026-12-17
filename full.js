@@ -62,7 +62,7 @@ FULL.view=function(card,draw){
 };
 FULL.spark=function(card,s){
   const LW=window.LightweightCharts,h=card.querySelector("h3"),sp=card.querySelector(".spark");if(!LW||!h||!sp) return;
-  const day=d=>d.length===7?d+"-01":d,mon=s.S.every(x=>/^\d{4}-\d\d(-01)?$/.test(x[0])),name=d=>mon?d.slice(0,7).replace("-","/"):d.split("-").map(Number).join("/"),num=v=>v.toLocaleString("en-US",{minimumFractionDigits:s.d,maximumFractionDigits:s.d});
+  const day=d=>d.length===7?d+"-01":d,mon=s.S.every(x=>/^\d{4}-\d\d(-01)?$/.test(x[0])),name=d=>mon?d.slice(0,7).replace("-","/"):d.split("-").map(Number).join("/"),num=v=>v.toLocaleString("en-US",{minimumFractionDigits:s.d,maximumFractionDigits:s.d}).replace("-","−");
   const at=new Map(s.S.map(x=>[day(x[0]),x])),last=s.S[s.S.length-1],u=s.unit?" "+s.unit:"";let big=null,ch=null;
   FULL(card,{tool:h,change:v=>{
     if(!v){if(ch) ch.remove();if(big) big.remove();ch=big=null;return}
@@ -76,7 +76,7 @@ FULL.spark=function(card,s){
       crosshair:{mode:0,vertLine:{color:"rgba(15,17,20,.45)",style:2,labelBackgroundColor:"#0f1114"},horzLine:{color:"rgba(15,17,20,.3)",style:2,labelBackgroundColor:"#0f1114"}},
       handleScale:{axisPressedMouseMove:{time:true,price:false}},localization:{locale:"zh-TW",dateFormat:mon?"yyyy/MM":"yyyy/MM/dd"}});
     const L=s.lines||[],vs=s.S.map(x=>x[1]),lo=Math.min(...vs),hi=Math.max(...vs),gap=(hi-lo)||1,near=L.filter(l=>l[0]>lo-gap*.6&&l[0]<hi+gap*.6).map(l=>l[0]);
-    let a=null;a=ch.addAreaSeries({lineColor:"#0f1114",lineWidth:2,topColor:"rgba(15,17,20,.10)",bottomColor:"rgba(15,17,20,0)",priceLineVisible:false,priceFormat:{type:"custom",minMove:Math.pow(10,-s.d),formatter:v=>{const own=L.find(l=>Math.abs(l[0]-v)<1e-6);if(own) return own[0].toLocaleString("en-US");const y=a&&a.priceToCoordinate(v),hit=y!=null&&(y<9||[last[1],...near].some(p=>Math.abs(p-v)>1e-6&&Math.abs(a.priceToCoordinate(p)-y)<20));return hit?"":gap>=10&&Math.abs(v-Math.round(v))<1e-6?Math.round(v).toLocaleString("en-US"):num(v)}},
+    let a=null;a=ch.addAreaSeries({lineColor:"#0f1114",lineWidth:2,topColor:"rgba(15,17,20,.10)",bottomColor:"rgba(15,17,20,0)",priceLineVisible:false,priceFormat:{type:"custom",minMove:Math.pow(10,-s.d),formatter:v=>{const own=L.find(l=>Math.abs(l[0]-v)<1e-6);if(own) return own[0].toLocaleString("en-US");const y=a&&a.priceToCoordinate(v),hit=y!=null&&(y<9||[last[1],...near].some(p=>Math.abs(p-v)>1e-6&&Math.abs(a.priceToCoordinate(p)-y)<20));return hit?"":gap>=10&&Math.abs(v-Math.round(v))<1e-6?Math.round(v).toLocaleString("en-US").replace("-","−"):num(v)}},
       autoscaleInfoProvider:()=>({priceRange:{minValue:Math.min(lo,...near),maxValue:Math.max(hi,...near)}})});
     a.setData(s.S.map(x=>({time:day(x[0]),value:x[1]})));
     L.filter(l=>near.includes(l[0])).forEach(l=>a.createPriceLine({price:l[0],color:l[2]||"#5c6570",lineWidth:1,lineStyle:2,axisLabelVisible:true,title:nm(l)}));

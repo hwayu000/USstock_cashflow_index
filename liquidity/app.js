@@ -235,7 +235,7 @@ function hist(H,D){
     }
   }
   const bands=new Bands();candle.attachPrimitive(bands);
-  if(window.FULL&&FULL.bars) FULL.bars(chart,candle,hist,el,.82,[[0],[CAP,CAP+"+"],[20],[-15,"≤-15"]],"bp",t=>bands.draw(t));
+  if(window.FULL&&FULL.bars) FULL.bars(chart,candle,hist,el,.82,[[0],[CAP,CAP+"+"],[20],[-15,"≤−15"]],"bp",t=>bands.draw(t));
 
   function bandItems(){
     const out=[];let row=0,lastEnd="";
@@ -372,7 +372,7 @@ function hist(H,D){
     lo=Math.floor(lo/10)*10;hi=Math.ceil(hi/10)*10;
     const X=k=>L+(W-L-R)*(k+PRE)/(PRE+POST),Y=v=>T+(Hh-T-B)*(1-(v-lo)/(hi-lo));
     let g="";
-    for(let v=lo;v<=hi;v+=10) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(15,17,20,${v===0?.35:.07})"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" fill="${C.mute}" font-size="14" font-family="Archivo">${v>0?"+":""}${v}%</text>`;
+    for(let v=lo;v<=hi;v+=10) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(15,17,20,${v===0?.35:.07})"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" fill="${C.mute}" font-size="14" font-family="Archivo">${v>0?"+":v<0?"−":""}${Math.abs(v)}%</text>`;
     [0,20,40,60,80,100,120].forEach(k=>g+=`<text x="${X(k)}" y="${Hh-8}" text-anchor="middle" fill="${C.mute}" font-size="14" font-family="Archivo">${k===0?"起點":k+"日"}</text>`);
     g+=`<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${Hh-B}" stroke="${C.red}" stroke-opacity=".6" stroke-dasharray="3 4"/>`;
     const focusKey=hl||sel;
