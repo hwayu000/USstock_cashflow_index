@@ -111,33 +111,40 @@ function render(){
   const base=(last,logo)=>({autoSize:true,
     layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14,attributionLogo:!!logo},
     grid:{vertLines:{color:"rgba(15,17,20,.04)"},horzLines:{color:"rgba(15,17,20,.045)"}},
-    rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.16,bottom:.08}},
+    rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.16,bottom:.08}},
     timeScale:{visible:last,borderColor:"rgba(15,17,20,.2)",rightOffset:4,minBarSpacing:.05},
     crosshair:{mode:0,vertLine:{color:"rgba(15,17,20,.45)",style:2,labelBackgroundColor:"#0f1114",labelVisible:last},horzLine:{color:"rgba(15,17,20,.3)",style:2,labelBackgroundColor:"#0f1114"}},
     handleScale:{axisPressedMouseMove:{time:true,price:false}},localization:{locale:"zh-TW",dateFormat:"yyyy/MM/dd"}});
   const LW=window.LightweightCharts;
-  const kc=LW.createChart($("#gp-k"),{...base(false,true),rightPriceScale:{mode:1,borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.08,bottom:.06}}});
+  const kc=LW.createChart($("#gp-k"),{...base(false,true),rightPriceScale:{mode:1,borderColor:"rgba(15,17,20,.2)",minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.08,bottom:.06}}});
   const cs=kc.addCandlestickSeries({upColor:"#fff",borderUpColor:C.ink,wickUpColor:C.ink,downColor:C.ink,borderDownColor:C.ink,wickDownColor:C.ink,priceLineColor:"rgba(15,17,20,.5)",priceLineStyle:2,priceFormat:{type:"price",precision:0,minMove:1}});
   const candles=k=>AS[k].o.map((x,i)=>x?{time:dates[i],open:x[0],high:x[1],low:x[2],close:x[3]}:{time:dates[i]});
   cs.setData(candles(asset));
+  // 整數刻度太靠近現價標籤就不寫，避免被黑標切掉一半
+  let tagOn=true;const near=v=>{if(!tagOn||v%50) return false;const c=AS[asset].c[N-1],a=cs.priceToCoordinate(v),b=cs.priceToCoordinate(c);return a!=null&&b!=null&&Math.abs(a-b)<19};
+  cs.applyOptions({priceFormat:{type:"custom",minMove:1,formatter:v=>near(v)?"":String(Math.round(v))}});
   const bands=[new Bands({})];cs.attachPrimitive(bands[0]);
   cs.setMarkers(wins.sort((a,b)=>a.i-b.i).map(w=>({time:dates[w.i],position:"aboveBar",color:GCOL[w.k],shape:"arrowDown",size:.7})));
   const charts=[kc],sers=[cs],vals=[i=>AS[asset].c[i]];
+  // 副圖刻度只留門檻（數值看左上），窄窗格才不會數字互蓋
+  const lows=[],thin=v=>{const t=v&&innerHeight<520;lows.forEach(l=>l.applyOptions({axisLabelVisible:!t}))};   // 手機橫放窗格太矮，只標上門檻
+  const room=v=>{charts.slice(1).forEach(c=>c.priceScale("right").applyOptions({scaleMargins:v&&innerHeight>=520?{top:.34,bottom:.06}:{top:.16,bottom:.08}}))};   // 全螢幕窗格矮，把曲線壓低，不穿過左上的數值
+  const tickOnly=f=>({type:"custom",minMove:.01,formatter:f});
   PANES.forEach((p,n)=>{
-    const ch=LW.createChart($("#gp-"+p.id),base(n===PANES.length-1));
+    const ch=LW.createChart($("#gp-"+p.id),base(n===PANES.length-1));ch.applyOptions({crosshair:{horzLine:{labelVisible:false}}});
     let se;
     if(p.id==="sp"){
-      se=ch.addHistogramSeries({priceLineVisible:false,lastValueVisible:false,priceFormat:{type:"price",precision:0,minMove:1}});
+      se=ch.addHistogramSeries({priceLineVisible:false,lastValueVisible:false,priceFormat:tickOnly(v=>v===5||v>=20&&v%20===0?String(v):"")});
       se.setData(dates.map((d,i)=>{const v=sp[i];return v==null?{time:d}:{time:d,value:v,color:v>5?C.red:v>0?C.amber:"rgba(15,17,20,.25)"}}));
       // 負利差（錢很鬆）最深到 −100bp 以上，會把正值壓扁；刻度下限固定 −15，數值仍照實顯示在左上
       se.applyOptions({autoscaleInfoProvider:o=>{const r=o();return r?{priceRange:{minValue:-15,maxValue:Math.max(20,r.priceRange.maxValue)}}:null}});
     }else{
       const arr=p.arr;
-      se=ch.addLineSeries({lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:{type:"price",precision:0,minMove:1}});
+      se=ch.addLineSeries({lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:tickOnly(v=>v===40||v===75?String(v):"")});
       se.setData(dates.map((d,i)=>{const v=arr[i];return v==null?{time:d}:{time:d,value:v,color:BC[zone(v)]}}));
       se.applyOptions({autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})});
     }
-    p.lines.forEach(v=>se.createPriceLine({price:v,color:"rgba(15,17,20,.35)",lineWidth:1,lineStyle:2,axisLabelVisible:v!==60,title:""}));
+    p.lines.forEach(v=>{const l=se.createPriceLine({price:v,color:"rgba(15,17,20,.35)",lineWidth:1,lineStyle:2,axisLabelVisible:v!==60&&v!==0,axisLabelColor:"#fff",axisLabelTextColor:C.mute,title:""});if(v===40) lows.push(l)});
     const b=new Bands({phase:p.id==="sp"});se.attachPrimitive(b);bands.push(b);
     charts.push(ch);sers.push(se);vals.push(i=>p.arr[i]);
   });
@@ -160,9 +167,11 @@ function render(){
   };
   // 最後一個有值的日子（各序列更新時間不同）
   show(N-1);
+  // 看歷史價位時先收起現價標籤，避免兩個黑標疊字
+  const priceTag=v=>{if(v!==tagOn){tagOn=v;cs.applyOptions({lastValueVisible:v})}};
   let syncing=false;
   charts.forEach(c=>c.subscribeCrosshairMove(p=>{
-    if(syncing) return;syncing=true;
+    if(syncing) return;syncing=true;priceTag(!(p&&p.time));
     if(!p||!p.time){charts.forEach(o=>o!==c&&o.clearCrosshairPosition());live=true;show(N-1)}
     else{const i=idx.get(key(p.time));if(i!==undefined){live=false;show(i);charts.forEach((o,oi)=>{if(o===c) return;const v=vals[oi](i);v==null?o.clearCrosshairPosition():o.setCrosshairPosition(v,p.time,sers[oi])})}}
     syncing=false}));
@@ -187,7 +196,7 @@ function render(){
   $("#pane").innerHTML=PANES.map(p=>`<button data-k="${p.id}">${p.short}</button>`).join("");
   $("#pane").addEventListener("click",e=>{const b=e.target.closest("button");if(b) setPane(b.dataset.k)});
   if(mob) setPane(pane);
-  FULL($(".ovchart"),{seg:$("#asset"),range:()=>kc.timeScale().getVisibleLogicalRange(),setRange:r=>kc.timeScale().setVisibleLogicalRange(r),change:v=>{full=v;if(mob) setPane(pane)}});
+  FULL($(".ovchart"),{seg:$("#asset"),range:()=>kc.timeScale().getVisibleLogicalRange(),setRange:r=>kc.timeScale().setVisibleLogicalRange(r),change:v=>{full=v;thin(v);room(v);if(mob) setPane(pane)}});
 
   $("#lg").innerHTML=[1,2,3].map(k=>`<span><i style="background:${GCOL[k]}2e;box-shadow:inset 0 -3px 0 ${GCOL[k]}99"></i>${GN[k]}${Q("l-gs"+k)}</span>`).join("")
     +[["crunch","錢荒",C.red],["refill","補水",C.blue],["recover","修復",C.green]].map(([k,n,c])=>`<span><i style="background:${c}"></i>${n}${Q("l-"+k)}</span>`).join("")

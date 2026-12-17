@@ -324,10 +324,10 @@ function gsChart(S,on,vis,EPU,AS){
   if(EPU&&EPU.length){let j=0;for(let i=0;i<N;i++){while(j+1<EPU.length&&EPU[j+1][0]<=dates[i]) j++;if(EPU[j][0]<=dates[i]) epu[i]=EPU[j][1]}}
   const val=(p,i)=>p.col===undefined?epu[i]:S[i][p.col];
   const PANES=[
-    {id:"vix",name:"VIX",col:6,dg:2,lines:[20,25,30]},
-    {id:"pc",name:"看跌看漲比",col:7,dg:2,lines:[.7,.9,1,1.2]},
-    {id:"adx",name:"ADX",col:8,dg:1,lines:[20,30]},
-    {id:"epu",name:"政策不確定 EPU",dg:0,lines:[200,300]},
+    {id:"vix",name:"VIX",col:6,dg:2,lines:[20,25,30],ax:[20,30]},
+    {id:"pc",name:"看跌看漲比",col:7,dg:2,lines:[.7,.9,1,1.2],ax:[.7,1.2]},
+    {id:"adx",name:"ADX",col:8,dg:1,lines:[20,30],ax:[20,30]},
+    {id:"epu",name:"政策不確定 EPU",dg:0,lines:[200,300],ax:[-1,300]},
   ];
   el.innerHTML=`<div class="gp k" id="gp-k"></div>`+PANES.map(p=>`<div class="gp" id="gp-${p.id}"><div class="pl" id="pl-${p.id}"></div></div>`).join("");
   const base=last=>({autoSize:true,
@@ -359,23 +359,27 @@ function gsChart(S,on,vis,EPU,AS){
   }
   // K 線窗格
   const kb=base(false);kb.layout={...kb.layout,attributionLogo:true};
-  const kc=LW.createChart($("#gp-k"),{...kb,rightPriceScale:{mode:1,borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.08,bottom:.2}}});
+  const kc=LW.createChart($("#gp-k"),{...kb,rightPriceScale:{mode:1,borderColor:"rgba(15,17,20,.2)",minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.08,bottom:.2}}});
   const cs=kc.addCandlestickSeries({upColor:"#fff",borderUpColor:C.ink,wickUpColor:C.ink,downColor:C.ink,borderDownColor:C.ink,wickDownColor:C.ink,priceLineColor:"rgba(15,17,20,.5)",priceLineStyle:2,priceFormat:{type:"price",precision:0,minMove:1}});
   let asset="spx";
   const candles=k=>AS[k].o.map((x,i)=>x?{time:dates[i],open:x[0],high:x[1],low:x[2],close:x[3]}:{time:dates[i]});
   cs.setData(candles(asset));
+  // 整數刻度太靠近現價標籤就不寫，避免被黑標切掉一半
+  let tagOn=true;const near=v=>{if(!tagOn||v%50) return false;const c=AS[asset].c[N-1],a=cs.priceToCoordinate(v),b=cs.priceToCoordinate(c);return a!=null&&b!=null&&Math.abs(a-b)<19};
+  cs.applyOptions({priceFormat:{type:"custom",minMove:1,formatter:v=>near(v)?"":String(Math.round(v))}});
   const vs=kc.addHistogramSeries({priceScaleId:"v",priceFormat:{type:"volume"},lastValueVisible:false,priceLineVisible:false});
   kc.priceScale("v").applyOptions({scaleMargins:{top:.84,bottom:0},visible:false});
   vs.setData(S.map((r,i)=>r[9]==null?{time:r[0]}:{time:r[0],value:r[9],color:i&&r[1]<S[i-1][1]?"rgba(15,17,20,.22)":"rgba(15,17,20,.11)"}));
   const bands=[new Bands(true)];cs.attachPrimitive(bands[0]);
   const marks=()=>cs.setMarkers(wins.filter(w=>vis(w.k)).sort((a,b)=>a.i-b.i).map(w=>({time:dates[w.i],position:"aboveBar",color:GCOL[w.k],shape:"arrowDown",size:.7})));
   marks();
-  const charts=[kc],sers=[cs],vals=[i=>AS[asset].c[i]];
+  const charts=[kc],sers=[cs],vals=[i=>AS[asset].c[i]],lows=[];
   PANES.forEach((p,n)=>{
-    const ch=LW.createChart($("#gp-"+p.id),{...base(n===PANES.length-1),rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,scaleMargins:{top:.18,bottom:.08}}});
-    const se=ch.addLineSeries({color:C.ink,lineWidth:1.4,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:{type:"price",precision:p.dg,minMove:p.dg?Math.pow(10,-p.dg):1}});
+    const ch=LW.createChart($("#gp-"+p.id),{...base(n===PANES.length-1),rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.18,bottom:.08}}});
+    const se=ch.addLineSeries({color:C.ink,lineWidth:1.4,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:{type:"custom",minMove:.01,formatter:v=>p.ax.some(a=>Math.abs(a-v)<1e-6)||v>=p.ax[1]*1.5?String(+v.toFixed(2)):""}});
+    ch.applyOptions({crosshair:{horzLine:{labelVisible:false}}});   // 數值看左上；刻度只留門檻，窄窗格才不會互蓋
     se.setData(S.map((r,i)=>{const v=val(p,i);return v==null?{time:r[0]}:{time:r[0],value:v}}));
-    p.lines.forEach(v=>se.createPriceLine({price:v,color:"rgba(15,17,20,.38)",lineWidth:1,lineStyle:2,axisLabelVisible:true,title:""}));
+    p.lines.forEach(v=>{const l=se.createPriceLine({price:v,color:"rgba(15,17,20,.38)",lineWidth:1,lineStyle:2,axisLabelVisible:p.ax.includes(v),axisLabelColor:"#fff",axisLabelTextColor:C.mute,title:""});if(v===p.ax[0]) lows.push(l)});
     const b=new Bands(false);se.attachPrimitive(b);bands.push(b);
     charts.push(ch);sers.push(se);vals.push(i=>val(p,i));p.ch=ch;
   });
@@ -392,20 +396,23 @@ function gsChart(S,on,vis,EPU,AS){
     PANES.forEach(p=>{$("#pl-"+p.id).innerHTML=`${p.name}<b>${f(val(p,i),p.dg)}</b>`});
   };
   show(N-1);
+  // 看歷史價位時先收起現價標籤，避免兩個黑標疊字
+  const priceTag=v=>{if(v!==tagOn){tagOn=v;cs.applyOptions({lastValueVisible:v})}};
   let syncing=false;
   charts.forEach((c,ci)=>c.subscribeCrosshairMove(p=>{
-    if(syncing) return;syncing=true;
+    if(syncing) return;syncing=true;priceTag(!(p&&p.time));
     if(!p||!p.time){charts.forEach(o=>o!==c&&o.clearCrosshairPosition());show(N-1)}
     else{const i=idx.get(key(p.time));if(i!==undefined){show(i);charts.forEach((o,oi)=>{if(o===c) return;const v=vals[oi](i);v==null?o.clearCrosshairPosition():o.setCrosshairPosition(v,p.time,sers[oi])})}}
     syncing=false}));
-  const RG=[["近 1 年",365],["近 5 年",1826],["全部",0]];let rg=mob?0:1;
+  const RG=[["近 1 年",365],["近 5 年",1826],["全期",0]];let rg=mob?0:1;
   $("#gsrange").innerHTML=RG.map((r,k)=>`<button data-k="${k}" aria-pressed="${k===rg}">${r[0]}</button>`).join("");
   const setRange=()=>{const n=RG[rg][1];if(!n){kc.timeScale().fitContent();return}
     const end=dates[N-1],t=new Date(end+"T00:00:00Z");t.setUTCDate(t.getUTCDate()-n);kc.timeScale().setVisibleRange({from:t.toISOString().slice(0,10),to:end})};
   setRange();
   $("#gsrange").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;rg=+b.dataset.k;
     $("#gsrange").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));setRange()});
-  FULL($(".gschart"),{range:()=>kc.timeScale().getVisibleLogicalRange(),setRange:r=>kc.timeScale().setVisibleLogicalRange(r)});
+  FULL($(".gschart"),{range:()=>kc.timeScale().getVisibleLogicalRange(),setRange:r=>kc.timeScale().setVisibleLogicalRange(r),change:v=>{lows.forEach(l=>l.applyOptions({axisLabelVisible:!(v&&innerHeight<520)}));
+    charts.slice(1).forEach(c=>c.priceScale("right").applyOptions({scaleMargins:v&&innerHeight>=520?{top:.36,bottom:.06}:{top:.18,bottom:.08}}))}});
   return {refresh(){bands.forEach(b=>b.req&&b.req());marks()},
     setAsset(k){const r=kc.timeScale().getVisibleLogicalRange();asset=k;cs.setData(candles(k));marks();vs.applyOptions({visible:!!AS[k].vol});
       if(r) kc.timeScale().setVisibleLogicalRange(r);show(N-1)}};
