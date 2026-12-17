@@ -30,6 +30,10 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       - name: 更新去槓桿雷達
         run: python delever/scripts/update.py || echo "::warning::去槓桿雷達更新失敗，沿用上次資料"
+      - name: 更新振幅預估與事件日程
+        run: python scripts/range.py || echo "::warning::振幅預估更新失敗，沿用上次資料"
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       - name: 核對資料來源
         run: python scripts/audit.py || echo "::warning::來源核對失敗，沿用上次結果"
         env:

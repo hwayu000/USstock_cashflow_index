@@ -100,6 +100,15 @@ def main():
     add("看跌看漲比", "共識崩塌", "Cboe 每日統計", date(R, "看跌"), stale=rs("看跌"))
     add("政策不確定指數", "共識崩塌", "policyuncertainty.com", date(R, "政策"), "FRED USEPUINDXD（最近 15 筆為暫定值，不比）",
         lambda: same(dict(C.epu_daily()), fred("USEPUINDXD"), .05, skip=15), stale=rs("政策"))
+    vol = {n: C.cboe(n) for n in ("VXN", "GVZ")}
+    add("NAS100 波動指數 VXN", "總覽", "Cboe", max(vol["VXN"]), "FRED VXNCLS", lambda: same(vol["VXN"], fred("VXNCLS"), .005))
+    add("黃金波動指數 GVZ", "總覽", "Cboe", max(vol["GVZ"]), "FRED GVZCLS", lambda: same(vol["GVZ"], fred("GVZCLS"), .005))
+    try:
+        N = load("data", "range.json")
+        add("振幅預估", "總覽", "Yahoo 日線與 Cboe 波動指數", N["asof"], stale=N["asof"] < max(vol["VXN"]))
+        add("CPI、非農、聯準會日程", "總覽", "美國勞工統計局、聯準會", N["updated"], stale=bool(N["miss"]))
+    except (OSError, ValueError, KeyError) as e:
+        print("  [warn] 振幅預估沒有資料：", str(e)[:80])
     spx = ohlc("^GSPC")
     add("S&P 500", "全部", "Yahoo", max(spx), "FRED SP500", lambda: same(spx, fred("SP500"), .02))
     ndx = ohlc("^NDX")

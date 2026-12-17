@@ -89,8 +89,10 @@ let box=null,cur=null;
 function ensure(){if(box) return box;box=document.createElement("div");box.className="tipbox";box.setAttribute("role","tooltip");box.hidden=true;document.body.appendChild(box);return box}
 function show(el){const html=el.__tip||el.getAttribute("data-tip");if(!html) return;const b=ensure();b.innerHTML=html;b.hidden=false;cur=el;
   const r=el.getBoundingClientRect(),w=Math.min(380,innerWidth-24);b.style.width=w+"px";
-  let x=r.left+r.width/2-w/2;x=Math.max(12,Math.min(innerWidth-w-12,x));
-  const h=b.offsetHeight;let y=r.bottom+10;if(y+h>innerHeight-8&&r.top-h-10>8) y=r.top-h-10;
+  const x=Math.max(12,Math.min(innerWidth-w-12,r.left-16)),top=()=>y<r.top;   // 左緣對齊按鈕，箭頭指回去
+
+  const h=b.offsetHeight;let y=r.bottom+10;if(y+h>innerHeight-8&&r.top-h-10>76) y=r.top-h-10;
+  b.style.setProperty("--ax",Math.max(14,Math.min(w-26,r.left+Math.min(r.width,20)/2-x-6))+"px");b.classList.toggle("up",top());
   b.style.left=(x+scrollX)+"px";b.style.top=(y+scrollY)+"px"}
 function hide(){if(box) box.hidden=true;cur=null}
 const T=e=>e.target instanceof Element?e.target.closest("[data-tipk]"):null;
@@ -98,7 +100,7 @@ document.addEventListener("pointerover",e=>{if(e.pointerType!=="mouse") return;c
 document.addEventListener("pointerout",e=>{if(e.pointerType!=="mouse") return;const el=T(e);if(el&&!el.contains(e.relatedTarget)) hide()});
 document.addEventListener("focusin",e=>{const el=T(e);if(el&&el.matches(":focus-visible")) show(el)});   // 只給鍵盤；觸控交給 click，否則會開了又關
 document.addEventListener("focusout",e=>{const el=T(e);if(el) hide()});
-document.addEventListener("click",e=>{const el=T(e);if(el&&el.classList.contains("tipq")){e.preventDefault();e.stopPropagation();cur===el?hide():show(el);return}if(!(box&&box.contains(e.target))) hide()},true);
+document.addEventListener("click",e=>{const el=T(e);if(el&&el.matches(".tipq,.lgb")){e.preventDefault();e.stopPropagation();cur===el?hide():show(el);return}if(!(box&&box.contains(e.target))) hide()},true);
 addEventListener("scroll",()=>{if(cur&&matchMedia("(hover:hover)").matches) hide()},{passive:true});
 addEventListener("keydown",e=>{if(e.key==="Escape") hide()});
 
@@ -120,5 +122,18 @@ function ind(i,d,unit){
     ${z.length?`<table><tbody>${z.map((a,k)=>`<tr><th><i class="dot ${a[2]}"></i>${N[a[2]]}</th><td>${k===0?`低於 ${s(a[1]*(d||1))}`:k===z.length-1?`高於 ${s(a[0]*(d||1))}`:`${s(a[0]*(d||1))} 到 ${s(a[1]*(d||1))}`} ${unit||""}</td></tr>`).join("")}</tbody></table>`:""}
     ${i.date?`<p class="w">資料日期 ${i.date.split("-").map(Number).join("/")}</p>`:""}`;
 }
-window.TIP={gs,zone,money,bind,q,fold,ind};
+/* 圖表起點：若離下一個年初太近，年份標籤會被左緣切掉，往前多留一點 */
+function from(t,end,w){const D=864e5,need=34*(Date.parse(end)-t)/D/(w||600),y=Date.UTC(t.getUTCFullYear()+1,0,2),gap=(y-t)/D;
+  return new Date(gap<need?y-need*D:+t).toISOString().slice(0,10)}
+/* 圖例：rows=[[色塊樣式,名稱,意義]] */
+const key=(t,rows)=>`<h5>${t}</h5><table class="k"><tbody>${rows.map(r=>`<tr><th><i style="${r[0]}"></i>${r[1]}</th><td>${r[2]}</td></tr>`).join("")}</tbody></table>`;
+/* 一排按鈕的下拉版：窄畫面或全螢幕時取代按鈕排，選了就等於按那顆 */
+function pick(g){
+  if(!g) return;const w=document.createElement("label"),s=document.createElement("select");w.className="pick";s.setAttribute("aria-label",g.getAttribute("aria-label")||"");w.append(s);g.after(w);g.classList.add("haspick");
+  const B=()=>[...g.querySelectorAll("button")],sync=()=>{const i=B().findIndex(b=>b.getAttribute("aria-pressed")==="true");if(i>=0) s.selectedIndex=i};
+  s.innerHTML=B().map(b=>`<option>${esc(b.textContent.trim())}</option>`).join("");sync();
+  s.addEventListener("change",()=>{B()[s.selectedIndex].click();sync()});
+  new MutationObserver(sync).observe(g,{subtree:true,attributes:true,attributeFilter:["aria-pressed"]});
+}
+window.TIP={key,pick,gs,zone,money,bind,q,fold,ind,from};
 })();

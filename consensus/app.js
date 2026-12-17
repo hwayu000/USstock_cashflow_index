@@ -225,7 +225,7 @@ function chart(D){
   function setRange(){
     const n=RG[rg][1];if(!n){chart.timeScale().fitContent();return}
     const end=dates[dates.length-1],t=new Date(end+"T00:00:00Z");t.setUTCDate(t.getUTCDate()-n);
-    chart.timeScale().setVisibleRange({from:t.toISOString().slice(0,10),to:end});
+    chart.timeScale().setVisibleRange({from:TIP.from(t,end,chart.timeScale().width()),to:end});
   }
   function phaseAt(d){for(const b of H.bands) if(d>=b.from&&d<=b.to) return b.ph;return null}
   function showOhlc(r){
@@ -295,7 +295,8 @@ function gsView(g,SS){
   calc();
   let sel=0;   // 0=全部
   $("#gschips").innerHTML=[[0,"全部"],[1,GN[1]],[2,GN[2]],[3,GN[3]]].map(([k,n])=>`<button data-k="${k}" aria-pressed="${k===sel}">${k?`<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${GCOL[k]};margin-right:7px"></i>`:""}${n}</button>`).join("");
-  $("#gslg").innerHTML=`<span><i style="background:rgba(15,17,20,.08)"></i>觸發後 21 個交易日</span>`;
+const gk=[[1,"恐慌快速升溫"],[2,"恐慌退潮"],[3,"波動長時間偏低"]].map(([k,t])=>[`background:${GCOL[k]}2e;box-shadow:inset 0 -3px 0 ${GCOL[k]}99`,GN[k],t]);
+  $("#gslg").innerHTML=`<button type="button" class="lgb">${gk.map(x=>`<i style="${x[0]}"></i><span>${x[1]}</span>`).join("")}</button>`;TIP.bind($("#gslg button"),TIP.key("背景色是觸發後 21 個交易日",gk)+"<p class=\"w\">箭頭上的數字是這段期間觸發了幾次</p>");
   const chart=gsChart(S,on,(k)=>sel===0||sel===k,SS.epu,AS);
   const ov=()=>gsOverlay(P,M,base,sel,on,S,AS[asset].name);
   ov();window.addEventListener("resize",debounce(ov,200));
@@ -327,18 +328,18 @@ function gsChart(S,on,vis,EPU,AS){
     {id:"vix",name:"VIX",col:6,dg:2,lines:[20,25,30],ax:[20,30]},
     {id:"pc",name:"看跌看漲比",col:7,dg:2,lines:[.7,.9,1,1.2],ax:[.7,1.2]},
     {id:"adx",name:"ADX",col:8,dg:1,lines:[20,30],ax:[20,30]},
-    {id:"epu",name:"政策不確定 EPU",dg:0,lines:[200,300],ax:[-1,300]},
+    {id:"epu",name:"政策不確定",dg:0,lines:[200,300],ax:[-1,300]},
   ];
   el.innerHTML=`<div class="gp k" id="gp-k"></div>`+PANES.map(p=>`<div class="gp" id="gp-${p.id}"><div class="pl" id="pl-${p.id}"></div></div>`).join("");
   const base=last=>({autoSize:true,
     layout:{background:{type:"solid",color:"transparent"},textColor:C.mute,fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14,attributionLogo:false},
     grid:{vertLines:{color:"rgba(15,17,20,.04)"},horzLines:{color:"rgba(15,17,20,.045)"}},
-    rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72},
+    rightPriceScale:{borderVisible:false,minimumWidth:72},
     timeScale:{visible:last,borderColor:"rgba(15,17,20,.2)",rightOffset:4,minBarSpacing:.05},
     crosshair:{mode:0,vertLine:{color:"rgba(15,17,20,.45)",style:2,labelBackgroundColor:"#0f1114",labelVisible:last},horzLine:{color:"rgba(15,17,20,.3)",style:2,labelBackgroundColor:"#0f1114"}},
     handleScale:{axisPressedMouseMove:{time:true,price:false}},localization:{locale:"zh-TW",dateFormat:"yyyy/MM/dd"}});
   const wins=[];[1,2,3].forEach(k=>on[k].forEach(i=>{const j=Math.min(i+21,N-1);wins.push({k,i,j})}));
-  const spans=[];[1,2,3].forEach(k=>{let cur=null;wins.filter(w=>w.k===k).forEach(w=>{if(cur&&w.i<=cur.j) cur.j=Math.max(cur.j,w.j);else{cur&&spans.push(cur);cur={k,i:w.i,j:w.j}}});cur&&spans.push(cur)});
+  const spans=[];[1,2,3].forEach(k=>{let cur=null;wins.filter(w=>w.k===k).forEach(w=>{if(cur&&w.i<=cur.j){cur.j=Math.max(cur.j,w.j);cur.n++}else{cur&&spans.push(cur);cur={k,i:w.i,j:w.j,n:1}}});cur&&spans.push(cur)});
   spans.forEach(x=>{x.from=dates[x.i];x.to=dates[x.j]});
   class Bands{
     constructor(strip){this.strip=strip}
@@ -359,7 +360,7 @@ function gsChart(S,on,vis,EPU,AS){
   }
   // K 線窗格
   const kb=base(false);kb.layout={...kb.layout,attributionLogo:true};
-  const kc=LW.createChart($("#gp-k"),{...kb,rightPriceScale:{mode:1,borderColor:"rgba(15,17,20,.2)",minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.08,bottom:.2}}});
+  const kc=LW.createChart($("#gp-k"),{...kb,rightPriceScale:{mode:1,borderVisible:false,minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.08,bottom:.2}}});
   const cs=kc.addCandlestickSeries({upColor:"#fff",borderUpColor:C.ink,wickUpColor:C.ink,downColor:C.ink,borderDownColor:C.ink,wickDownColor:C.ink,priceLineColor:"rgba(15,17,20,.5)",priceLineStyle:2,priceFormat:{type:"price",precision:0,minMove:1}});
   let asset="spx";
   const candles=k=>AS[k].o.map((x,i)=>x?{time:dates[i],open:x[0],high:x[1],low:x[2],close:x[3]}:{time:dates[i]});
@@ -371,11 +372,11 @@ function gsChart(S,on,vis,EPU,AS){
   kc.priceScale("v").applyOptions({scaleMargins:{top:.84,bottom:0},visible:false});
   vs.setData(S.map((r,i)=>r[9]==null?{time:r[0]}:{time:r[0],value:r[9],color:i&&r[1]<S[i-1][1]?"rgba(15,17,20,.22)":"rgba(15,17,20,.11)"}));
   const bands=[new Bands(true)];cs.attachPrimitive(bands[0]);
-  const marks=()=>cs.setMarkers(wins.filter(w=>vis(w.k)).sort((a,b)=>a.i-b.i).map(w=>({time:dates[w.i],position:"aboveBar",color:GCOL[w.k],shape:"arrowDown",size:.7})));
+  const marks=()=>cs.setMarkers(spans.filter(w=>vis(w.k)).sort((a,b)=>a.i-b.i).map(w=>({time:dates[w.i],position:"aboveBar",color:GCOL[w.k],shape:"arrowDown",size:.7,...(w.n>1?{text:String(w.n)}:{})})));
   marks();
   const charts=[kc],sers=[cs],vals=[i=>AS[asset].c[i]],lows=[];
   PANES.forEach((p,n)=>{
-    const ch=LW.createChart($("#gp-"+p.id),{...base(n===PANES.length-1),rightPriceScale:{borderColor:"rgba(15,17,20,.2)",minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.18,bottom:.08}}});
+    const ch=LW.createChart($("#gp-"+p.id),{...base(n===PANES.length-1),rightPriceScale:{borderVisible:false,minimumWidth:72,entireTextOnly:true,scaleMargins:{top:.3,bottom:.07}}});
     const se=ch.addLineSeries({color:C.ink,lineWidth:1.4,priceLineVisible:false,lastValueVisible:false,crosshairMarkerRadius:3,priceFormat:{type:"custom",minMove:.01,formatter:v=>p.ax.some(a=>Math.abs(a-v)<1e-6)||v>=p.ax[1]*1.5?String(+v.toFixed(2)):""}});
     ch.applyOptions({crosshair:{horzLine:{labelVisible:false}}});   // 數值看左上；刻度只留門檻，窄窗格才不會互蓋
     se.setData(S.map((r,i)=>{const v=val(p,i);return v==null?{time:r[0]}:{time:r[0],value:v}}));
@@ -407,12 +408,13 @@ function gsChart(S,on,vis,EPU,AS){
   const RG=[["近 1 年",365],["近 5 年",1826],["全期",0]];let rg=mob?0:1;
   $("#gsrange").innerHTML=RG.map((r,k)=>`<button data-k="${k}" aria-pressed="${k===rg}">${r[0]}</button>`).join("");
   const setRange=()=>{const n=RG[rg][1];if(!n){kc.timeScale().fitContent();return}
-    const end=dates[N-1],t=new Date(end+"T00:00:00Z");t.setUTCDate(t.getUTCDate()-n);kc.timeScale().setVisibleRange({from:t.toISOString().slice(0,10),to:end})};
+    const end=dates[N-1],t=new Date(end+"T00:00:00Z");t.setUTCDate(t.getUTCDate()-n);kc.timeScale().setVisibleRange({from:TIP.from(t,end,$("#gp-k").clientWidth-76),to:end})};
   setRange();
   $("#gsrange").addEventListener("click",e=>{const b=e.target.closest("button");if(!b) return;rg=+b.dataset.k;
     $("#gsrange").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));setRange()});
+  TIP.pick($("#gschips"));TIP.pick($("#gsrange"));
   FULL($(".gschart"),{range:()=>kc.timeScale().getVisibleLogicalRange(),setRange:r=>kc.timeScale().setVisibleLogicalRange(r),change:v=>{lows.forEach(l=>l.applyOptions({axisLabelVisible:!(v&&innerHeight<520)}));
-    charts.slice(1).forEach(c=>c.priceScale("right").applyOptions({scaleMargins:v&&innerHeight>=520?{top:.36,bottom:.06}:{top:.18,bottom:.08}}))}});
+    charts.slice(1).forEach(c=>c.priceScale("right").applyOptions({scaleMargins:v&&innerHeight>=520?{top:.36,bottom:.06}:{top:.3,bottom:.07}}))}});
   return {refresh(){bands.forEach(b=>b.req&&b.req());marks()},
     setAsset(k){const r=kc.timeScale().getVisibleLogicalRange();asset=k;cs.setData(candles(k));marks();vs.applyOptions({visible:!!AS[k].vol});
       if(r) kc.timeScale().setVisibleLogicalRange(r);show(N-1)}};

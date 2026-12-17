@@ -172,7 +172,7 @@ function chart(D){
   function setRange(){
     const n=RG[rg][1];if(!n){ch.timeScale().fitContent();return}
     const end=dates[dates.length-1],t=new Date(end+"T00:00:00Z");t.setUTCDate(t.getUTCDate()-n);
-    ch.timeScale().setVisibleRange({from:t.toISOString().slice(0,10),to:end});
+    ch.timeScale().setVisibleRange({from:TIP.from(t,end,ch.timeScale().width()),to:end});
   }
   function show(d){const v=smap.get(d),b=bandOf(v,B);
     $("#ohlc").innerHTML=`<b>S&amp;P 500</b><span>${md(d)}</span><span>收 <b>${fmt(pmap.get(d),2)}</b></span><span>指數 <b style="color:${b===null?C.mute:BC[b]}">${v===undefined?"—":fmt(v,0)}</b></span>`}
