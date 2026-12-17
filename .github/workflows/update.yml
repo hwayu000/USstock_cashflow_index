@@ -5,6 +5,9 @@ on:
     - cron: "15 4 * * 2-6"    # Cboe 看跌看漲比公布後
     - cron: "30 13 * * 1-5"   # 紐約聯儲公布前一日 SOFR 後
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/**", "*/scripts/**", ".github/workflows/update.yml"]   # 更新程式有改就重跑
 permissions:
   contents: write
 concurrency: update-dashboard
