@@ -30,7 +30,7 @@ FULL.axis=function(se,el,last,floor){
   se.applyOptions({priceFormat:{type:"custom",minMove:.01,formatter:v=>{
     if(v%5) return String(Math.round(v));
     const y=se.priceToCoordinate(v),c=se.priceToCoordinate(last());
-    return y!=null&&((c!=null&&Math.abs(y-c)<16&&Math.abs(v-last())>1e-6)||y>(el.clientHeight-28)*floor-20)?"":String(Math.round(v))}}});
+    return y!=null&&(y<9||(c!=null&&Math.abs(y-c)<16&&Math.abs(v-last())>1e-6)||y>(el.clientHeight-28)*floor-20)?"":String(Math.round(v))}}});
 };
 /* 下方柱子的刻度，寫在右軸。vals 依重要順序，放得下才寫；floor 是柱子區的上緣 */
 FULL.bars=function(ch,se,hist,el,floor,vals,u="",back){
@@ -62,25 +62,25 @@ FULL.view=function(card,draw){
 };
 FULL.spark=function(card,s){
   const LW=window.LightweightCharts,h=card.querySelector("h3"),sp=card.querySelector(".spark");if(!LW||!h||!sp) return;
-  const day=d=>d.length===7?d+"-01":d,name=d=>d.length===7?d.replace("-","/"):d.split("-").map(Number).join("/"),num=v=>v.toLocaleString("en-US",{minimumFractionDigits:s.d,maximumFractionDigits:s.d});
+  const day=d=>d.length===7?d+"-01":d,mon=s.S.every(x=>/^\d{4}-\d\d(-01)?$/.test(x[0])),name=d=>mon?d.slice(0,7).replace("-","/"):d.split("-").map(Number).join("/"),num=v=>v.toLocaleString("en-US",{minimumFractionDigits:s.d,maximumFractionDigits:s.d});
   const at=new Map(s.S.map(x=>[day(x[0]),x])),last=s.S[s.S.length-1],u=s.unit?" "+s.unit:"";let big=null,ch=null;
   FULL(card,{tool:h,change:v=>{
     if(!v){if(ch) ch.remove();if(big) big.remove();ch=big=null;return}
     big=document.createElement("div");big.className="bigs";big.innerHTML='<div class="ohlc"></div><div class="bigc"></div>';sp.after(big);
     const nm=l=>l[1].replace(/\s*[\d.,/]+\s*(bp|億|%)?$/,"");
-    const rd=x=>{big.firstChild.innerHTML=`<span>${s.cap}</span><span>${name(x[0])}</span><span><b>${num(x[1])}</b>${u}</span>`};rd(last);
+    const slim=innerWidth<560,rd=x=>{big.firstChild.innerHTML=`<span>${s.cap}</span><span>${name(x[0])}</span><span><b>${num(x[1])}</b>${u}</span>`};rd(last);
     ch=LW.createChart(big.lastChild,{autoSize:true,
       layout:{background:{type:"solid",color:"transparent"},textColor:"#5c6570",fontFamily:"Archivo, Noto Sans TC, sans-serif",fontSize:14},
       grid:{vertLines:{color:"rgba(15,17,20,.05)"},horzLines:{color:"rgba(15,17,20,.05)"}},
       rightPriceScale:{borderColor:"rgba(15,17,20,.2)",scaleMargins:{top:.08,bottom:.08}},timeScale:{borderColor:"rgba(15,17,20,.2)",rightOffset:0,tickMarkFormatter:(t,k)=>{const [Y,M,D]=typeof t==="string"?t.split("-").map(Number):[t.year,t.month,t.day];return k===0?Y+"年":k===1?M+"月":M+"/"+D}},
       crosshair:{mode:0,vertLine:{color:"rgba(15,17,20,.45)",style:2,labelBackgroundColor:"#0f1114"},horzLine:{color:"rgba(15,17,20,.3)",style:2,labelBackgroundColor:"#0f1114"}},
-      handleScale:{axisPressedMouseMove:{time:true,price:false}},localization:{locale:"zh-TW",dateFormat:last[0].length===7?"yyyy/MM":"yyyy/MM/dd"}});
+      handleScale:{axisPressedMouseMove:{time:true,price:false}},localization:{locale:"zh-TW",dateFormat:mon?"yyyy/MM":"yyyy/MM/dd"}});
     const L=s.lines||[],vs=s.S.map(x=>x[1]),lo=Math.min(...vs),hi=Math.max(...vs),gap=(hi-lo)||1,near=L.filter(l=>l[0]>lo-gap*.6&&l[0]<hi+gap*.6).map(l=>l[0]);
-    let a=null;a=ch.addAreaSeries({lineColor:"#0f1114",lineWidth:2,topColor:"rgba(15,17,20,.10)",bottomColor:"rgba(15,17,20,0)",priceLineVisible:false,priceFormat:{type:"custom",minMove:Math.pow(10,-s.d),formatter:v=>{const own=L.find(l=>Math.abs(l[0]-v)<1e-6);if(own) return own[0].toLocaleString("en-US");const y=a&&a.priceToCoordinate(v),hit=y!=null&&[last[1],...near].some(p=>Math.abs(p-v)>1e-6&&Math.abs(a.priceToCoordinate(p)-y)<20);return hit?"":gap>=10&&Math.abs(v-Math.round(v))<1e-6?Math.round(v).toLocaleString("en-US"):num(v)}},
+    let a=null;a=ch.addAreaSeries({lineColor:"#0f1114",lineWidth:2,topColor:"rgba(15,17,20,.10)",bottomColor:"rgba(15,17,20,0)",priceLineVisible:false,priceFormat:{type:"custom",minMove:Math.pow(10,-s.d),formatter:v=>{const own=L.find(l=>Math.abs(l[0]-v)<1e-6);if(own) return own[0].toLocaleString("en-US");const y=a&&a.priceToCoordinate(v),hit=y!=null&&(y<9||[last[1],...near].some(p=>Math.abs(p-v)>1e-6&&Math.abs(a.priceToCoordinate(p)-y)<20));return hit?"":gap>=10&&Math.abs(v-Math.round(v))<1e-6?Math.round(v).toLocaleString("en-US"):num(v)}},
       autoscaleInfoProvider:()=>({priceRange:{minValue:Math.min(lo,...near),maxValue:Math.max(hi,...near)}})});
     a.setData(s.S.map(x=>({time:day(x[0]),value:x[1]})));
     L.filter(l=>near.includes(l[0])).forEach(l=>a.createPriceLine({price:l[0],color:l[2]||"#5c6570",lineWidth:1,lineStyle:2,axisLabelVisible:true,title:nm(l)}));
-    const n=s.S.length,tag=L.some(l=>near.includes(l[0])&&nm(l)),fit=()=>ch&&ch.timeScale().setVisibleLogicalRange({from:-n*.04,to:n*(1+(tag?76/(big.clientWidth-156):.02))});fit();   // 左邊留一點，第一個日期才不會被切
+    const n=s.S.length,tag=L.some(l=>near.includes(l[0])&&nm(l)),fit=()=>ch&&ch.timeScale().setVisibleLogicalRange({from:-n*(slim?.08:.04),to:n*(1+(tag?76/(big.clientWidth-156):slim?.08:.03))});fit();   // 左邊留一點，第一個日期才不會被切
     ch.subscribeCrosshairMove(p=>{const t=p&&p.time;rd(t&&at.get(typeof t==="string"?t:`${t.year}-${String(t.month).padStart(2,"0")}-${String(t.day).padStart(2,"0")}`)||last)});
     [60,300,600].forEach(t=>setTimeout(fit,t));
   }});
