@@ -1,1 +1,1 @@
-{"band": 3, "stale": [], "hi": true, "mid": true, "reprice": false, "settle": false, "ccc": false}
+{"band": 3, "stale": ["ICE BofA 信用利差（HY、CCC、IG）"], "hi": true, "mid": true, "reprice": false, "settle": false}
