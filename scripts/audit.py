@@ -106,7 +106,7 @@ def main():
     try:
         N = load("data", "range.json")
         add("振幅預估", "總覽", "Yahoo 日線與 Cboe 波動指數", N["asof"], stale=N["asof"] < max(vol["VXN"]))
-        add("CPI、非農、聯準會日程", "總覽", "美國勞工統計局、聯準會", N["updated"], stale=bool(N["miss"]))
+        add("CPI、非農、聯準會日程", "總覽", "美國勞工統計局、聯準會", N["updated"], stale=bool(N.get("short", N["miss"])))
     except (OSError, ValueError, KeyError) as e:
         print("  [warn] 振幅預估沒有資料：", str(e)[:80])
     spx = ohlc("^GSPC")

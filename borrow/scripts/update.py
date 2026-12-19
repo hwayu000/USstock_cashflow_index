@@ -443,8 +443,18 @@ def main():
             break
         except Exception as e:
             errs.append(f"FRED {how}: {(str(e).replace(key, '***') if key else str(e))[:80]}")
+    if not ice:  # 抓不到：沿用上次存檔的真實資料與日期（超過 STALE_DAYS 才會被判停更）；連存檔都沒有才標 2000-01-01
+        try:
+            with open(os.path.join(DATA_DIR, "data.json"), encoding="utf-8") as f:
+                old_ice = json.load(f).get("ice")
+            if old_ice and old_ice.get("hy"):
+                ice = old_ice
+                errs.append("ICE 本次抓取失敗，沿用上次資料")
+                sources.append({"name": "ICE BofA 信用利差（HY、CCC、IG）", "src": "FRED（近 3 年，沿用上次）", "asof": ice["hy"][-1][0]})
+        except Exception:
+            pass
     if not ice:
-        sources.append({"name": "ICE BofA 信用利差（HY、CCC、IG）", "src": "FRED（近 3 年）", "asof": "2000-01-01"})   # 抓不到時列為停更，不靜默消失
+        sources.append({"name": "ICE BofA 信用利差（HY、CCC、IG）", "src": "FRED（近 3 年）", "asof": "2000-01-01"})   # 抓不到且無存檔：列為停更，不靜默消失
 
     L = rows[-1]
     stale = [s["name"] for s in sources if (datetime.now(timezone.utc) - datetime.strptime(s["asof"], "%Y-%m-%d").replace(tzinfo=timezone.utc)).days > STALE_DAYS]

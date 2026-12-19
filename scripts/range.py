@@ -126,7 +126,10 @@ def update_events():
             print(f"  [warn] {name} 日程沒更新：{re.sub('api_key=[^&]*', 'api_key=…', str(e))[:100]}")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(ev, f, separators=(",", ":"))
-    return ev, miss
+    # 沒更新到但存檔仍涵蓋未來 45 天內的日期：數據是有的，不算停更；只有存檔日程用完才回報
+    horizon = (date.today() + timedelta(days=45)).isoformat()
+    short = [EV[k][0] for k in EV if not ev.get(k) or max(ev[k]) < horizon]
+    return ev, miss, short
 
 
 # ── 模型 ──
@@ -231,7 +234,7 @@ def run(name, px, V, gex, ev, nxt):
 
 
 def main():
-    ev, miss = update_events()
+    ev, miss, short = update_events()
     C = module("consensus_update", "consensus", "scripts", "update.py")
     gex = C.squeeze_gex()
     base = yh.closed(yh.daily("^GSPC", (date.today() - timedelta(20)).isoformat()))[-1]["d"]
@@ -250,7 +253,7 @@ def main():
                 + [{"k": "half", "name": "提早收盤", "d": x.isoformat(), "t": taipei(x, 13).strftime("%Y-%m-%d %H:%M")}
                    for x in (nxt + timedelta(i) for i in range(60)) if is_half(x)], key=lambda e: (e["d"], e["k"]))
     out = {"updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "asof": base, "gexAsof": max(gex), "next": {"d": today, "half": is_half(nxt)},
-           "assets": rows, "events": up[:6], "miss": miss}
+           "assets": rows, "events": up[:6], "miss": miss, "short": short}
     txt = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
     for fn, t in (("range.json", txt), ("range.js", f"window.RANGE={txt};")):
         with open(os.path.join(DATA, fn), "w", encoding="utf-8") as f:
