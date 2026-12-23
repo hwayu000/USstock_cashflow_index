@@ -28,14 +28,31 @@ def fred(sid):
     return {r[0]: float(r[1]) for r in csv.reader(io.StringIO(txt)) if len(r) > 1 and r[0][:2] == "20" and r[1] not in ("", ".")}
 
 
-def same(a, b, tol, skip=0):
-    """同日逐筆比。tol＝容許差；skip＝最近幾筆不比（官方會修正的暫定值）。"""
+def same(a, b, tol):
+    """同日逐筆比。tol＝容許差。"""
     ds = sorted(d for d in set(a) & set(b) if d >= SINCE)
-    ds = ds[:-skip] if skip else ds
     if len(ds) < 8:
         raise RuntimeError(f"只有 {len(ds)} 筆可比")
     bad = [d for d in ds if abs(a[d] - b[d]) > tol]
     return {"n": len(ds), "bad": len(bad), "max": round(max(abs(a[d] - b[d]) for d in ds), 4), "badDays": bad[-3:]}
+
+
+def same_release(full, second, path, keep=10):
+    """官方檔每天重發，舊日期的值約一個月內都會再修；FRED 晚半天轉載，週末不更新，兩邊常差一版。
+    每版（以最後日期辨識）存一份，只拿與第二來源同一版的來比；沒有同一版就當今天沒比對到。"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            vers = json.load(f)
+    except (OSError, ValueError):
+        vers = {}
+    vers[max(full)] = {d: v for d, v in full.items() if d >= SINCE}
+    vers = {k: vers[k] for k in sorted(vers)[-keep:]}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(vers, f, separators=(",", ":"))
+    b = second()
+    if max(b) not in vers:
+        raise RuntimeError(f"FRED 是 {max(b)} 版，手上只有 {'、'.join(vers)}")
+    return same(vers[max(b)], b, .05)
 
 
 def main():
@@ -98,8 +115,8 @@ def main():
     add("市場同步 COR3M", "共識崩塌", "Cboe", max(C.cboe("COR3M")), stale=rs("波動率"))
     add("做市商 Gamma", "共識崩塌", "SqueezeMetrics", date(R, "Gamma"), stale=rs("Gamma"))
     add("看跌看漲比", "共識崩塌", "Cboe 每日統計", date(R, "看跌"), stale=rs("看跌"))
-    add("政策不確定指數", "共識崩塌", "policyuncertainty.com", date(R, "政策"), "FRED USEPUINDXD（最近 15 筆為暫定值，不比）",
-        lambda: same(dict(C.epu_daily()), fred("USEPUINDXD"), .05, skip=15), stale=rs("政策"))
+    add("政策不確定指數", "共識崩塌", "policyuncertainty.com", date(R, "政策"), "FRED USEPUINDXD（同一版）",
+        lambda: same_release(dict(C.epu_daily()), lambda: fred("USEPUINDXD"), os.path.join(ROOT, "data", "epu_versions.json")), stale=rs("政策"))
     vol = {n: C.cboe(n) for n in ("VXN", "GVZ")}
     add("NAS100 波動指數 VXN", "總覽", "Cboe", max(vol["VXN"]), "FRED VXNCLS", lambda: same(vol["VXN"], fred("VXNCLS"), .005))
     add("黃金波動指數 GVZ", "總覽", "Cboe", max(vol["GVZ"]), "FRED GVZCLS", lambda: same(vol["GVZ"], fred("GVZCLS"), .005))
