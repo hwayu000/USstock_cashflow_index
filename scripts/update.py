@@ -598,7 +598,10 @@ def three(out):
     n = lambda v, d, s="": "—" if v is None else f"{v:{s},.{d}f}"
     lv = gl.get("levels") or {}
     a, b = gl.get("th") or (None, None)
-    return [("① 資金", sp, {"red": "缺錢", "yellow": "偏緊", "green": "寬鬆"}.get(sp["level"], "—"), f"SOFR−IORB {n(sp['value'], 1, '+')} bp", "缺錢 >5 bp｜偏緊 0–5 bp｜寬鬆 ≤0 bp"),
+    word = {"red": "缺錢", "yellow": "偏緊", "green": "寬鬆"}.get(sp["level"], "—")
+    if sp["level"] == "red" and sp.get("season"):  # 季節日不算錢荒，燈號與狀態字跟著降為黃
+        word, sp = f"{sp['season']}跳升", {**sp, "level": "yellow"}
+    return [("① 資金", sp, word, f"SOFR−IORB {n(sp['value'], 1, '+')} bp", "缺錢 >5 bp｜偏緊 0–5 bp｜寬鬆 ≤0 bp"),
             ("② 補水", rm, {"red": "沒有", "yellow": "少量", "green": "有"}.get(rm["level"], "—"), f"聯儲淨買債 {n(None if rm['value'] is None else rm['value'] * 10, 0, '+')} 億", "有 ≥200 億｜沒有 ≤20 億"),
             ("③ 金價", gl, {"red": "關卡下", "yellow": "站上一關", "green": "站上兩關"}.get(gl["level"], "—"), f"GLD {n(gl['value'], 2)}",
              f"最大痛點 {lv['pain']:g}、Gamma 翻轉位 {lv['flip']:g}" if lv.get("pain") and lv.get("flip") else "期權關卡無資料")]

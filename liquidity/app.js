@@ -74,17 +74,17 @@ function render(D){
 
   /* 三訊號 */
   const sp=by.spread,rm=by.rmp,dd=by.drawdown,gl=by.gld;
-  const q1={red:["缺錢","> 5 bp"],yellow:["偏緊","0–5 bp"],green:["寬鬆","≤ 0"]}[sp.level]||["—",""];
+  const calm=sp.level==="red"&&!!sp.season,q1=calm?[sp.season+"跳升","不算錢荒"]:{red:["缺錢","> 5 bp"],yellow:["偏緊","0–5 bp"],green:["寬鬆","≤ 0"]}[sp.level]||["—",""];
+  if(sp.level==="red"&&sp.pct!=null) q1[1]+="，近一年排前 "+sp.pct+"%";
   const q2={red:["沒有","≤ 20 億"],yellow:["少量","20–200 億"],green:["有","≥ 200 億"]}[rm.level]||["—",""];
   const q3={red:["關卡下","兩關都沒站上"],yellow:["站上一關",""],green:["站上兩關",""]}[gl.level]||["—","期權鏈無資料"];
   const G=gl.levels||{},tga=by.tga,tgaBal=(tga.series||[]).slice(-1)[0],dt=i=>i.date?`<small class="asof">${md(i.date).slice(5)}</small>`:"";
   $("#sigs").innerHTML=`
   <article class="card sig">
     <h3>資金${dt(sp)}</h3>
-    <div class="ans"><span class="word ${sp.level}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
+    <div class="ans"><span class="word ${calm?"yellow":sp.level}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
     <div class="main"><span>隔夜資金利差</span><b class="num">${fmt(sp.value,1,1)}<small>bp</small></b></div>
-    <p class="rank">${sp.pct==null?"":`<span>近一年${sp.pct<=20?"只有":"有"} <b class="num">${sp.pct}%</b> 的日子利差這麼高</span>${sp.season?`<em>${esc(sp.season)}跳升，不算錢荒</em>`:""}`}</p>
-    ${gauge(sp,0,[[0,"0bp"],[5,"5bp"]])}
+    ${gauge(sp,0,[[0,"0 bp"],[5,"5 bp"]])}
     ${spark("spread",sp.series,[[0,"0 bp",C.green],[5,"5 bp",C.red]],sp.level,"bp",1,"近 90 日")}
     <ul class="lights">
       ${light(by.tail.level,"最急借款人多付",fmt(by.tail.value,1,1)+" bp","","tail")}
@@ -96,8 +96,7 @@ function render(D){
     <h3>補水${dt(rm)}</h3>
     <div class="ans"><span class="word ${rm.level}">${q2[0]}</span><span class="why">${q2[1]}</span></div>
     <div class="main"><span>聯儲四週淨買債</span><b class="num">${fmt((rm.value||0)*10,0,1)}<small>億美元</small></b></div>
-    <p class="rank"></p>
-    ${gauge(rm,0,[[2,"20億"],[20,"200億"]])}
+    ${gauge(rm,0,[[2,"20 億"],[20,"200 億"]])}
     ${spark("tga",tga.series,[[tga.yearend*10,fmt(tga.yearend*10,0)+" 億",C.mute]],tga.level,"億美元",0,"財政部帳戶餘額（TGA）",10)}
     <ul class="lights">
       ${light("gray","財政部假設的年底餘額",fmt(tga.yearend*10,0)+" 億")}
@@ -109,7 +108,6 @@ function render(D){
     <h3>金價${dt(gl)}</h3>
     <div class="ans"><span class="word ${gl.level}">${q3[0]}</span><span class="why">${q3[1]}</span></div>
     <div class="main"><span>GLD 收盤</span><b class="num">${fmt(gl.value,2)}<small>美元</small></b></div>
-    <p class="rank"></p>
     ${gauge(gl,0)}
     ${spark("gld",gl.series,[[G.pain,"最大痛點 "+G.pain,C.mute],[G.flip,"翻轉 "+G.flip,C.mute]].filter(x=>x[0]),gl.level,"美元",2,"近 120 日")}
     <ul class="lights">
