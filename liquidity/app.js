@@ -37,7 +37,7 @@ function spark(id,S,lines,lv,unit,d,capL,mul){
   const L=S[S.length-1];
   const ln=lines.map(t=>`<line x1="0" x2="${W}" y1="${Y(t[0]).toFixed(1)}" y2="${Y(t[0]).toFixed(1)}" stroke="${t[2]||C.mute}" stroke-opacity=".8" stroke-dasharray="4 5" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`).join("");
   const ys=lines.map(t=>Y(t[0])/H*100),ord=ys.map((y,k)=>k).sort((a,b)=>ys[a]-ys[b]);
-  for(let k=1;k<ord.length;k++){if(ys[ord[k]]-ys[ord[k-1]]<16) ys[ord[k]]=ys[ord[k-1]]+16}
+  for(let k=1;k<ord.length;k++){const a=ord[k-1],b=ord[k],gap=ys[b]-ys[a];if(gap<16){const d=(16-gap)/2;ys[a]-=d;ys[b]+=d}}
   const lb=lines.map((t,k)=>`<span class="tl" style="top:${ys[k].toFixed(1)}%;color:${t[2]||C.mute}">${esc(t[1])}</span>`).join("");
   const gid="g"+id;
   return `<div class="spark" data-id="${id}" data-unit="${esc(unit)}" data-d="${d}" data-mul="${mul}"><div class="plot">
@@ -76,16 +76,18 @@ function render(D){
   const sp=by.spread,rm=by.rmp,dd=by.drawdown,gl=by.gld;
   const calm=sp.level==="red"&&!!sp.season,q1=calm?[sp.season+"跳升","不算錢荒"]:{red:["缺錢","> 5 bp"],yellow:["偏緊","0–5 bp"],green:["寬鬆","≤ 0"]}[sp.level]||["—",""];
   if(sp.level==="red"&&sp.pct!=null) q1[1]+="，近一年排前 "+sp.pct+"%";
+  // 季節日：量尺紅區、指針末點跟狀態字一起降為琥珀色，整張卡只講一件事
+  const lv1=calm?"yellow":sp.level,g1=calm&&sp.gauge?{...sp,gauge:{...sp.gauge,zones:sp.gauge.zones.reduce((a,z)=>{const c=z[2]==="red"?"yellow":z[2],p=a[a.length-1];if(p&&p[2]===c)p[1]=z[1];else a.push([z[0],z[1],c]);return a},[])}}:sp;
   const q2={red:["沒有","≤ 20 億"],yellow:["少量","20–200 億"],green:["有","≥ 200 億"]}[rm.level]||["—",""];
   const q3={red:["關卡下","兩關都沒站上"],yellow:["站上一關",""],green:["站上兩關",""]}[gl.level]||["—","期權鏈無資料"];
   const G=gl.levels||{},tga=by.tga,tgaBal=(tga.series||[]).slice(-1)[0],dt=i=>i.date?`<small class="asof">${md(i.date).slice(5)}</small>`:"";
   $("#sigs").innerHTML=`
   <article class="card sig">
     <h3>資金${dt(sp)}</h3>
-    <div class="ans"><span class="word ${calm?"yellow":sp.level}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
+    <div class="ans"><span class="word ${lv1}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
     <div class="main"><span>隔夜資金利差</span><b class="num">${fmt(sp.value,1,1)}<small>bp</small></b></div>
-    ${gauge(sp,0,[[0,"0 bp"],[5,"5 bp"]])}
-    ${spark("spread",sp.series,[[0,"0 bp",C.green],[5,"5 bp",C.red]],sp.level,"bp",1,"近 90 日")}
+    ${gauge(g1,0,[[0,"0 bp"],[5,"5 bp"]])}
+    ${spark("spread",sp.series,[[0,"0 bp",C.green],[5,"5 bp",calm?C.mute:C.red]],lv1,"bp",1,"近 90 日")}
     <ul class="lights">
       ${light(by.tail.level,"最急借款人多付",fmt(by.tail.value,1,1)+" bp","","tail")}
       ${light(by.reserves.level,"銀行準備金",fmt(by.reserves.value,2)+" 兆","","reserves")}
