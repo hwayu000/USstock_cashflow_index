@@ -62,7 +62,7 @@ function render(D){
   const ph=$("#phase");ph.className="phase p"+D.phase;
   const LV=D.live;
   ph.innerHTML=`${esc(D.regime)}<small><span>${md(LV.since)} 起，第 <b class="num">${LV.day}</b> 個交易日</span><span>資金面 <b class="num">${D.indicators.filter(i=>i.group==="repo"||i.group==="pipe").length}</b> 項中 <b class="num">${D.stress}</b> 項紅燈</span></small>`;
-  const S=[["crunch","錢荒期","5 日內 3 天利差高於 5 bp"],["refill","補水期","聯儲四週淨買債 ≥ 200 億"],["recover","修復期","利差連續 3 日 ≤ 0"]];
+  const S=[["crunch","錢荒期","5 日內 3 天高於 5 bp，不算月初月底與年底"],["refill","補水期","聯儲四週淨買債 ≥ 200 億"],["recover","修復期","利差連續 3 日 ≤ 0"]];
   $("#rail").innerHTML=S.map(([k,n,r],i)=>{const no=i+1,skip=k==="refill"&&D.phase===3&&!LV.refilled;
     return `<div class="${no===D.phase?"cur":no<D.phase&&!skip?"done":""}"><div class="px"></div><b>${n}<button type="button" class="tipq" data-ph="${k}" aria-label="${n}說明">?</button></b><span>${skip?"這次沒有出現":r}</span></div>`}).join("");
   if(window.TIP&&window.HIST) document.querySelectorAll("#rail .tipq").forEach(b=>TIP.bind(b,TIP.money(b.dataset.ph,HIST.rule,HIST.episodes)));
@@ -83,6 +83,7 @@ function render(D){
     <h3>資金${dt(sp)}</h3>
     <div class="ans"><span class="word ${sp.level}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
     <div class="main"><span>隔夜資金利差</span><b class="num">${fmt(sp.value,1,1)}<small>bp</small></b></div>
+    ${sp.pct==null?"":`<p class="rank"><span>近一年有 <b class="num">${sp.pct}%</b> 的日子到這麼高</span>${sp.season?`<em>${esc(sp.season)}季節性跳升，不計入錢荒</em>`:""}</p>`}
     ${gauge(sp,0,[[0,"0bp"],[5,"5bp"]])}
     ${spark("spread",sp.series,[[0,"0 bp",C.green],[5,"5 bp",C.red]],sp.level,"bp",1,"近 90 日")}
     <ul class="lights">

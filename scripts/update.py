@@ -279,7 +279,7 @@ def main():
     with open(CACHE, "w", encoding="utf-8") as f:
         json.dump(cache, f, separators=(",", ":"))
     try:   # 階段與利差只有這一份；抓不到就沿用上次結果，並標為停更
-        H = history.build()
+        H = history.build(s["IORB"])
     except Exception as e:
         errs.append(f"歷次對照: {str(e)[:120]}")
         with open(history.OUT, encoding="utf-8") as f:
@@ -329,8 +329,10 @@ def main():
                         (lambda x: x <= 0, "green", "SOFR 不高於 IORB：銀行有閒錢，回購水管鬆"),
                         (lambda x: x <= 5, "yellow", "SOFR 高於 IORB 0–5bp：回購開始要搶錢"),
                         (lambda x: True, "red", "SOFR 高於 IORB 超過 5bp：回購缺錢")])
-    ind.append(dict(id="spread", th=[0, 5], group="repo", name="資金利差 SOFR − IORB", unit="bp", date=d, value=v, level=lv, why=why,
-                    rule="≤0 綠｜0~5 黃｜>5 紅", src="紐約聯儲 SOFR、目標區間（換算 IORB）", series=spread[-90:]))
+    year = [x for _, x in spread[-250:]]
+    pct = None if v is None else round(100 * sum(x >= v for x in year) / len(year))
+    ind.append(dict(id="spread", pct=pct, season=live.get("season", ""), th=[0, 5], group="repo", name="資金利差 SOFR − IORB", unit="bp", date=d, value=v, level=lv, why=why,
+                    rule="≤0 綠｜0~5 黃｜>5 紅", src="紐約聯儲 SOFR、FRED IORB", series=spread[-90:]))
 
     tail = [[d, round((v - asof(s["DFEDTARU"], d)) * 100, 1)] for d, v in s["SOFR99"] if asof(s["DFEDTARU"], d) is not None]
     d, v = last(tail)
@@ -491,12 +493,12 @@ def main():
     val = lambda k: by[k]["value"]
     tga_chg, phase = val("tga"), live["no"]
     yi = lambda x: f"{(x or 0) * 10:+,.0f} 億"
-    near5 = f"近 5 日有 {live['hot5']} 天高於 5bp"
+    near5 = f"近 5 個一般交易日有 {live['hot5']} 天高於 5bp"
     alerts = [
-        dict(id="crunch", kind="bad", name="進入錢荒", rule="5 個交易日內有 3 天 SOFR−IORB 高於 5bp", on=phase == 1, now=near5),
+        dict(id="crunch", kind="bad", name="進入錢荒", rule="5 個交易日內有 3 天 SOFR−IORB 高於 5bp（不算月初月底與年底）", on=phase == 1, now=near5),
         dict(id="crunch_up", kind="bad", name="錢荒加劇",
-             rule="SOFR−IORB 超過 5bp，且尾部利率高於 SRF 利率",
-             on=bool(val("spread") is not None and val("spread") > 5 and val("tail") is not None and val("tail") > 0),
+             rule="SOFR−IORB 超過 5bp，且尾部利率高於 SRF 利率（不算月初月底與年底）",
+             on=bool(not live.get("season") and val("spread") is not None and val("spread") > 5 and val("tail") is not None and val("tail") > 0),
              now=f"利差 {val('spread'):+.1f}bp、尾部 {val('tail'):+.1f}bp" if val("spread") is not None and val("tail") is not None else "—"),
         dict(id="refill", kind="good", name="補水啟動", rule="錢荒期間聯儲四週淨買債 ≥ 200 億美元", on=phase == 2, now=f"四週 {yi(val('rmp'))}"),
         dict(id="tga", kind="good", name="財政部放款", rule="TGA 四週減少 ≥ 500 億美元", on=bool(tga_chg is not None and tga_chg <= -50), now=f"TGA 四週 {yi(tga_chg)}"),
@@ -510,7 +512,7 @@ def main():
             alerts.append(dict(id=aid, kind="good", name=nm, rule=f"GLD 收盤 ≥ {k:g}（{gl_lv['asof'][5:].replace('-', '/')} 期權鏈）", on=val("gld") >= k, now=f"GLD 收盤 {val('gld'):.2f}"))
     regime = PHASES[phase]
     step = lambda h, p, cur, goal, unit: dict(h=h, p=p, cur=cur, goal=goal, unit=unit)
-    enter = step("進入錢荒" if phase == 0 else "再度錢荒", "5 日內有 3 天利差高於 5bp", live["hot5"], 3, "天")
+    enter = step("進入錢荒" if phase == 0 else "再度錢荒", "5 日內有 3 天利差高於 5bp（不算月初月底與年底）", live["hot5"], 3, "天")
     ease = step("錢荒解除", "SOFR − IORB 連續 3 日 ≤ 0", live["cold"], 3, "天")
     nxt = [[enter], [step("補水啟動", "聯儲四週淨買債 ≥ 200 億美元", round(max(0, val("rmp") or 0) * 10), 200, "億"), ease], [ease],
            [step("回到平常", f"修復期滿 {live['recoverDays']} 個交易日", live["day"], live["recoverDays"], "日"), enter]][phase]
@@ -602,6 +604,14 @@ def three(out):
              f"最大痛點 {lv['pain']:g}、Gamma 翻轉位 {lv['flip']:g}" if lv.get("pain") and lv.get("flip") else "期權關卡無資料")]
 
 
+def spread_note(i):
+    """利差這個值在近一年有多少見；落在季節日就註明（卡片 app.js 用同一組欄位）。"""
+    if i.get("pct") is None:
+        return ""
+    s = f"近一年 {i['pct']}% 的日子 ≥ {i['value']:+.1f} bp"
+    return s + (f"｜{i['season']}季節性跳升，不計入錢荒" if i.get("season") else "")
+
+
 def digest(out, old):
     """組每日訊息（HTML 模式，所有動態文字都跳脫）。"""
     E = html.escape
@@ -613,7 +623,8 @@ def digest(out, old):
         head += f"\n🔔 階段變化：{PHASES[old['phase']]} → {E(out['regime'])}"
     lines = [head, f"資金面紅燈 {out['stress']} 項", ""]
     for n, i, w, v, ru in three(out):
-        lines += [f"{dot[i['level']]} {n}：<b>{w}</b>　{E(v)}", emoji_gauge(i.get("gauge"), i["value"]), E(ru), ""]
+        note = spread_note(i) if i["id"] == "spread" else ""
+        lines += [f"{dot[i['level']]} {n}：<b>{w}</b>　{E(v)}", emoji_gauge(i.get("gauge"), i["value"])] + ([E(note)] if note else []) + [E(ru), ""]
     lines += ["<b>下一步</b>"]
     for s in out["next"]:
         lines += [f"{E(s['h'])}　{E(s['p'])}", f"<code>{bar(s['cur'] / s['goal'], 10)}</code> {s['cur']:g}／{s['goal']:g} {s['unit']}"]
@@ -712,6 +723,9 @@ def rich_digest(out, old):
              + "".join(f"<tr><td>{n}</td><td>{dot[i['level']]} <b>{w}</b></td><td align=\"right\">{E(v)}<br><sub>{E(gp)}</sub></td></tr>"
                        for (n, i, w, v, _), gp in zip(three(out), gaps))
              + "</table>")
+    note = spread_note(three(out)[0][1])
+    if note:
+        h.append(f"<p>① {E(note)}</p>")
     h.append("<details><summary>門檻</summary><ul>" + "".join(f"<li>{n}　{E(ru)}</li>" for n, _, _, _, ru in three(out)) + "</ul></details>")
     h.append("<h4>下一步</h4>" + "".join(f"<p><b>{E(s['h'])}</b>　{E(s['p'])}<br><code>{bar(s['cur'] / s['goal'], 10)}</code> {s['cur']:g}／{s['goal']:g} {s['unit']}</p>" for s in out["next"]))
 
