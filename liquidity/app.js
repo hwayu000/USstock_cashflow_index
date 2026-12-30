@@ -83,7 +83,7 @@ function render(D){
     <h3>資金${dt(sp)}</h3>
     <div class="ans"><span class="word ${sp.level}">${q1[0]}</span><span class="why">${q1[1]}</span></div>
     <div class="main"><span>隔夜資金利差</span><b class="num">${fmt(sp.value,1,1)}<small>bp</small></b></div>
-    ${sp.pct==null?"":`<p class="rank"><span>近一年有 <b class="num">${sp.pct}%</b> 的日子到這麼高</span>${sp.season?`<em>${esc(sp.season)}季節性跳升，不計入錢荒</em>`:""}</p>`}
+    <p class="rank">${sp.pct==null?"":`<span>近一年${sp.pct<=20?"只有":"有"} <b class="num">${sp.pct}%</b> 的日子利差這麼高</span>${sp.season?`<em>${esc(sp.season)}跳升，不算錢荒</em>`:""}`}</p>
     ${gauge(sp,0,[[0,"0bp"],[5,"5bp"]])}
     ${spark("spread",sp.series,[[0,"0 bp",C.green],[5,"5 bp",C.red]],sp.level,"bp",1,"近 90 日")}
     <ul class="lights">
@@ -96,6 +96,7 @@ function render(D){
     <h3>補水${dt(rm)}</h3>
     <div class="ans"><span class="word ${rm.level}">${q2[0]}</span><span class="why">${q2[1]}</span></div>
     <div class="main"><span>聯儲四週淨買債</span><b class="num">${fmt((rm.value||0)*10,0,1)}<small>億美元</small></b></div>
+    <p class="rank"></p>
     ${gauge(rm,0,[[2,"20億"],[20,"200億"]])}
     ${spark("tga",tga.series,[[tga.yearend*10,fmt(tga.yearend*10,0)+" 億",C.mute]],tga.level,"億美元",0,"財政部帳戶餘額（TGA）",10)}
     <ul class="lights">
@@ -108,6 +109,7 @@ function render(D){
     <h3>金價${dt(gl)}</h3>
     <div class="ans"><span class="word ${gl.level}">${q3[0]}</span><span class="why">${q3[1]}</span></div>
     <div class="main"><span>GLD 收盤</span><b class="num">${fmt(gl.value,2)}<small>美元</small></b></div>
+    <p class="rank"></p>
     ${gauge(gl,0)}
     ${spark("gld",gl.series,[[G.pain,"最大痛點 "+G.pain,C.mute],[G.flip,"翻轉 "+G.flip,C.mute]].filter(x=>x[0]),gl.level,"美元",2,"近 120 日")}
     <ul class="lights">
