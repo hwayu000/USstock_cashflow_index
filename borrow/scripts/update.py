@@ -81,6 +81,9 @@ def tsy_csv(kind, year):
                 if best is None or w < best[0]:
                     best = (w, p)
     if best is None:
+        now = datetime.now(timezone.utc)
+        if year == now.year and now.month == 1 and now.day <= 10:
+            return ""   # 元旦後首個交易日公布前，新年度檔案還沒建立
         raise RuntimeError(f"財政部 manifest 沒有 {kind} {year} 的檔案")
     url = TSY + best[1]
     if url not in _TSY_TXT:
