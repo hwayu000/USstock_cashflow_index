@@ -324,4 +324,10 @@ def notify(out):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:  # 整個失敗也要通知，不靜默死掉
+        tok, chat = B._token(), os.environ.get("TG_CHAT_ID")
+        if tok and chat:
+            B._send(tok, chat, html.escape(f"⚠️ 去槓桿雷達執行失敗：{str(e)[:300]}"))
+        raise

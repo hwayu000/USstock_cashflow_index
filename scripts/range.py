@@ -2,7 +2,7 @@
 """下一個交易日的振幅（最高減最低）：抓資料 → 樣本外回測與預估 → 寫 data/range.js、range.json → 事件前一日或振幅進高分位才推 Telegram。
 只估走多大，不估方向。缺資料就中止，不覆蓋上次結果。事件日期存 data/events.json，每次用官方日程更新。
 """
-import bisect, html, importlib.util, json, math, os, re, statistics as st, sys, urllib.parse
+import bisect, html, importlib.util, json, math, os, re, statistics as st, sys, time, urllib.parse
 from datetime import date, datetime, timedelta, timezone
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -180,13 +180,23 @@ def walk(X, y):
     return pred, fit(n)
 
 
-def vol_index(C, name):
-    """Cboe 官方檔；Yahoo 的同一指數有幾天收盤是錯的，只當備援。"""
+def vol_index(C, name, day):
+    """Cboe 官方檔；Yahoo 的同一指數有幾天收盤是錯的，只當備援。
+    官方歷史檔隔天才補上當日收盤（台北早上那一班一定抓不到），缺的那一天改取 Cboe 官方延遲報價。"""
     try:
-        return C.cboe(name)
+        V = C.cboe(name)
     except Exception as e:
         print(f"  [warn] Cboe {name} 抓不到，改用 Yahoo：{str(e)[:80]}")
-        return {r["d"]: r["c"] for r in yh.closed(yh.daily("^" + name, START))}
+        V = {r["d"]: r["c"] for r in yh.closed(yh.daily("^" + name, START))}
+    if day not in V:
+        try:
+            q = json.loads(C.get(f"https://cdn-api.cboe.com/api/global/delayed_quotes/quotes/_{name}.json"))["data"]
+            if str(q.get("last_trade_time", ""))[:10] == day and (q.get("close") or 0) > 0:
+                V[day] = float(q["close"])
+                print(f"  {name} {day} 收盤取自 Cboe 延遲報價 {V[day]}")
+        except Exception as e:
+            print(f"  [warn] Cboe {name} 延遲報價抓不到：{str(e)[:80]}")
+    return V
 
 
 def run(name, px, V, gex, ev, nxt):
@@ -241,7 +251,7 @@ def main():
     nxt = next_open(date.fromisoformat(base))
     sets, rows = {k: set(v) for k, v in ev.items()}, []
     for aid, name, px, vol, unit in ASSETS:
-        a, w = run(name, px, vol_index(C, vol), gex, sets, nxt.isoformat())
+        a, w = run(name, px, vol_index(C, vol, base), gex, sets, nxt.isoformat())
         if a["asof"] != base:
             raise RuntimeError(f"{name} 最新收盤 {a['asof']}，S&P 500 是 {base}")
         ref = yh.closed(yh.daily(unit, (date.today() - timedelta(20)).isoformat()))[-1]["c"] if unit else a["close"]
@@ -314,4 +324,16 @@ def notify(o):
 
 
 if __name__ == "__main__":
-    main()
+    for left in (2, 1, 0):
+        try:
+            main()
+            break
+        except Exception as e:
+            if left:   # 各來源更新時間不同步，等一下再抓
+                print(f"  [warn] {str(e)[:160]}，3 分鐘後重試")
+                time.sleep(180)
+                continue
+            tok, chat = B._token(), os.environ.get("TG_CHAT_ID")
+            if tok and chat:
+                B._send(tok, chat, html.escape(f"⚠️ 振幅預估執行失敗：{str(e)[:300]}"))
+            raise

@@ -101,7 +101,7 @@ function render(D){
     ${gauge(rm,0,[[2,"20 億"],[20,"200 億"]])}
     ${spark("tga",tga.series,[[tga.yearend*10,fmt(tga.yearend*10,0)+" 億",C.mute]],tga.level,"億美元",0,"財政部帳戶餘額（TGA）",10)}
     <ul class="lights">
-      ${light("gray","財政部假設的年底餘額",fmt(tga.yearend*10,0)+" 億")}
+      ${light("gray","財政部假設的"+(tga.yeLabel||"年底")+"餘額",fmt(tga.yearend*10,0)+" 億")}
       ${light(by.tga.level,"財政部帳戶四週變化",fmt((by.tga.value||0)*10,0,1)+" 億","","tga")}
       ${light(by.srf.level,"緊急窗口借款",fmt((by.srf.value||0)*10,(by.srf.value||0)<.1?2:0)+" 億","SRF","srf")}
     </ul>

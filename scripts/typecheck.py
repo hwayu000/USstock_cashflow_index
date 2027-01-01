@@ -7,10 +7,14 @@ CHART = re.compile(r"font-size=\"(?!14\")[^\"]*\"|font-weight=\"(?!400\"|500\")[
 
 
 def files():
-    for pat in ("*.html", "*.css", "*.js", "*/*.html", "*/*.js"):
+    pats = ["*.html", "*.css", "*.js", "*/*.html", "*/*.js"]
+    # Vue 版目前沒上線；首頁一旦引用打包檔，就改查它的原始碼
+    if "assets/app-" in open(os.path.join(ROOT, "index.html"), encoding="utf-8").read():
+        pats += ["src/*.vue", "src/*.css", "src/*.ts"]
+    for pat in pats:
         for f in glob.glob(os.path.join(ROOT, pat)):
             rel = os.path.relpath(f, ROOT).replace("\\", "/")
-            if rel != "type.css" and not rel.startswith(("_", "vendor/", "data/")):
+            if rel != "type.css" and not rel.startswith(("_", "vendor/", "data/", "assets/", "dist/")):
                 yield rel, f
 
 

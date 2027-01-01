@@ -21,7 +21,8 @@ LONG = {"DFII10": _ago(900)}   # 殘差模型要 250 日估計期，加上圖上
 PHASES = ["平常期", "錢荒期", "補水期", "修復期"]
 DD_2020, DD_2008 = -11.8, -29.7   # 期金收盤對歷史最高收盤：2020-03-18、2008-11-12 當次最深回撤
 REG_DAYS = 250
-TGA_YE = 850   # 財政部 2026-11 季度融資公告（sb0675）假設的 12 月底現金餘額，十億美元；每季公告後更新
+# 財政部季度融資公告假設的季末現金餘額（十億美元，sb0675）；依資料日取下一個季末，每季公告後加一列
+TGA_ASSUME = [("2026-12-31", "年底", 850), ("2027-03-31", "3 月底", 1000)]
 
 
 def get(url, tries=3, deadline=60):
@@ -380,6 +381,7 @@ def main():
                     rule="≥3.5 綠｜3.0~3.5 黃｜<3.0 紅", src="FRED WRESBAL（週）", series=res[-60:]))
 
     d, v = last(tga)
+    ye_label, ye = next(((n, x) for end, n, x in TGA_ASSUME if not d or d <= end), TGA_ASSUME[-1][1:])
     chg = None
     if tga:
         ref = asof(tga, (datetime.strptime(d, "%Y-%m-%d") - timedelta(days=28)).strftime("%Y-%m-%d"))
@@ -389,7 +391,7 @@ def main():
                           (lambda x: x <= 100, "yellow", "TGA 四週增加 ≤ 1000 億：輕微抽水"),
                           (lambda x: True, "red", "TGA 四週增加 > 1000 億：財政部在抽走準備金")])
     ind.append(dict(id="tga", sunit="十億美元（餘額）", th=[1000, 1050], group="pipe", name="財政部 TGA（四週變化）", unit="十億美元", date=d, value=chg, level=lv, why=why,
-                    extra=f"餘額 {v * 10:,.0f} 億，財政部融資假設年底 {TGA_YE * 10:,.0f} 億" if v else "", yearend=TGA_YE,
+                    extra=f"餘額 {v * 10:,.0f} 億，財政部融資假設{ye_label} {ye * 10:,.0f} 億" if v else "", yearend=ye, yeLabel=ye_label,
                     rule="≤0 綠｜0~100 黃｜>100 紅", src="財政部 DTS 每日報表", series=tga[-90:]))
 
     soma = H["soma"]
