@@ -8,11 +8,13 @@
   --t-num:28px;
   --t-kpi:40px;
   --t-hero:64px;
+  --t-quiet:clamp(64px,19vmin,260px); /* 只給靜態檢視 quiet/ 的主數字 */
   --w-text:400;
   --w-mid:500;
   --w-hero:700;
 }
 @media(max-width:700px){:root{--t-num:24px;--t-kpi:36px;--t-hero:48px}}
+@media(orientation:portrait){:root{--t-quiet:clamp(56px,15vw,260px)}}
 h1,h2,h3,h4,h5,b,strong{font-weight:var(--w-mid)}
 th{font-weight:var(--w-text)}
 small{font-size:var(--t-note);font-weight:var(--w-text)}
