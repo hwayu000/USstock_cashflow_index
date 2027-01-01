@@ -4,3 +4,6 @@ _state/
 __pycache__/
 *.pyc
 borrow/data/card.png
+
+node_modules/
+dist/
