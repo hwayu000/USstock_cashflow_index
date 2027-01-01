@@ -15,8 +15,11 @@ const selectedId = ref<string>('spread');
 const hoverReadout = ref<{ date: string; val: number } | null>(null);
 
 const chartContainer = ref<HTMLElement | null>(null);
+const subChartContainer = ref<HTMLElement | null>(null);
 let chartApi: IChartApi | null = null;
-let seriesList: ISeriesApi<'Line'>[] = [];
+let subChartApi: IChartApi | null = null;
+let mainSeries: ISeriesApi<'Line'> | null = null;
+let subSeries: ISeriesApi<'Line'> | null = null;
 let resizeObs: ResizeObserver | null = null;
 
 const navTabs: { id: TabId; label: string }[] = [
@@ -90,17 +93,22 @@ const phaseSteps = [
   { id: 2, label: '退潮期', desc: '連續 20 日 ≤ 0bp' },
 ];
 
-const palette = ['#0f1114', '#c80510', '#0b5fd6', '#007a51', '#9a4406', '#6d28d9'];
+const peerIndicator = computed<IndicatorItem | null>(() => {
+  const ind = selectedIndicator.value;
+  if (!ind) return null;
+  return filteredIndicators.value.find((p) => p.id !== ind.id && p.group === ind.group) ?? null;
+});
 
 function renderChart() {
   const el = chartContainer.value;
+  const subEl = subChartContainer.value;
   const ind = selectedIndicator.value;
   if (!el || !ind || ind.series.length === 0) return;
 
   if (!chartApi) {
     chartApi = createChart(el, {
       width: el.clientWidth,
-      height: 300,
+      height: 260,
       layout: {
         background: { color: '#ffffff' },
         textColor: '#374151',
@@ -118,51 +126,80 @@ function renderChart() {
         horzLine: { color: '#0f1114', width: 1, style: 3 },
       },
     });
+    mainSeries = chartApi.addSeries(LineSeries, {
+      lineWidth: 3,
+      priceLineVisible: false,
+      lastValueVisible: true,
+    });
 
     resizeObs = new ResizeObserver(() => {
       if (chartApi && chartContainer.value) {
         chartApi.applyOptions({ width: chartContainer.value.clientWidth });
       }
+      if (subChartApi && subChartContainer.value) {
+        subChartApi.applyOptions({ width: subChartContainer.value.clientWidth });
+      }
     });
     resizeObs.observe(el);
   }
 
-  for (const s of seriesList) {
-    chartApi.removeSeries(s);
-  }
-  seriesList = [];
-
-  // 主選中指標線（高對比）
-  const mainSeries = chartApi.addSeries(LineSeries, {
+  mainSeries?.applyOptions({
     color: ind.level === 'red' ? '#c80510' : '#0f1114',
-    lineWidth: 3,
-    title: ind.name,
-    priceLineVisible: false,
-    lastValueVisible: true,
+    title: `${ind.name} (${ind.unit})`,
   });
-  mainSeries.setData(ind.series.map(([time, value]) => ({ time, value })));
-  seriesList.push(mainSeries);
-
-  // 若為同分組對照，最多疊加同組前 2 條副指標作為參考對照
-  const peers = filteredIndicators.value.filter((p) => p.id !== ind.id && p.group === ind.group).slice(0, 2);
-  peers.forEach((peer, idx) => {
-    if (!chartApi || peer.series.length === 0) return;
-    const s = chartApi.addSeries(LineSeries, {
-      color: palette[(idx + 2) % palette.length],
-      lineWidth: 2,
-      lineStyle: 2,
-      title: peer.name,
-      priceLineVisible: false,
-      lastValueVisible: false,
-    });
-    s.setData(peer.series.map(([time, value]) => ({ time, value })));
-    seriesList.push(s);
-  });
-
+  mainSeries?.setData(ind.series.map(([time, value]) => ({ time, value })));
   chartApi.timeScale().fitContent();
+
+  // 副圖（獨立 Y 軸刻度，避免壓扁）
+  const peer = peerIndicator.value;
+  if (subEl && peer && peer.series.length > 0) {
+    if (!subChartApi) {
+      subChartApi = createChart(subEl, {
+        width: subEl.clientWidth,
+        height: 150,
+        layout: {
+          background: { color: '#ffffff' },
+          textColor: '#374151',
+          fontFamily: 'JetBrains Mono, monospace',
+          fontSize: 12,
+        },
+        grid: {
+          vertLines: { color: '#f3f4f6' },
+          horzLines: { color: '#f3f4f6' },
+        },
+        rightPriceScale: { borderColor: '#e4e7eb' },
+        timeScale: { borderColor: '#e4e7eb' },
+        crosshair: {
+          vertLine: { color: '#0b5fd6', width: 1, style: 3 },
+          horzLine: { color: '#0b5fd6', width: 1, style: 3 },
+        },
+      });
+      subSeries = subChartApi.addSeries(LineSeries, {
+        color: '#0b5fd6',
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: true,
+      });
+
+      // 雙向同步時間軸縮放與捲動
+      chartApi.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+        if (range && subChartApi) subChartApi.timeScale().setVisibleLogicalRange(range);
+      });
+      subChartApi.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+        if (range && chartApi) chartApi.timeScale().setVisibleLogicalRange(range);
+      });
+    }
+    subSeries?.applyOptions({ title: `${peer.name} (${peer.unit})` });
+    subSeries?.setData(peer.series.map(([time, value]) => ({ time, value })));
+    subChartApi.timeScale().fitContent();
+  } else if (subChartApi) {
+    subChartApi.remove();
+    subChartApi = null;
+    subSeries = null;
+  }
 }
 
-watch([selectedIndicator, activeTab, groupFilter, chartContainer], () => {
+watch([selectedIndicator, activeTab, groupFilter, chartContainer, subChartContainer], () => {
   if (activeTab.value !== 'mechanics') {
     requestAnimationFrame(renderChart);
   }
@@ -171,8 +208,11 @@ watch([selectedIndicator, activeTab, groupFilter, chartContainer], () => {
 onBeforeUnmount(() => {
   resizeObs?.disconnect();
   chartApi?.remove();
+  subChartApi?.remove();
   chartApi = null;
-  seriesList = [];
+  subChartApi = null;
+  mainSeries = null;
+  subSeries = null;
 });
 
 function formatLevel(level: IndicatorItem['level']): string {
@@ -185,14 +225,6 @@ function selectIndicator(id: string) {
   selectedId.value = id;
   hoverReadout.value = null;
 }
-
-const subPageLink = computed(() => {
-  if (activeTab.value === 'consensus') return './consensus/index.html';
-  if (activeTab.value === 'borrow') return './borrow/index.html';
-  if (activeTab.value === 'delever') return './delever/index.html';
-  if (activeTab.value === 'liquidity') return './liquidity/index.html';
-  return '';
-});
 </script>
 
 <template>
@@ -392,12 +424,7 @@ const subPageLink = computed(() => {
             <span> / {{ String(filteredIndicators.length).padStart(2, '0') }}</span>
             <span class="editorial-group">{{ selectedIndicator.group.toUpperCase() }}</span>
           </div>
-          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
-            <span class="mono editorial-src">{{ selectedIndicator.src }}</span>
-            <a v-if="subPageLink" :href="subPageLink" class="nav-pill" style="text-decoration: none">
-              開啟完整獨立頁 ↗
-            </a>
-          </div>
+          <div class="mono editorial-src">{{ selectedIndicator.src }}</div>
         </div>
 
         <div v-if="activeTab === 'overview'" class="group-bar">
@@ -416,11 +443,15 @@ const subPageLink = computed(() => {
         <h2 class="editorial-title">{{ selectedIndicator.name }}</h2>
         <p class="editorial-sub">{{ selectedIndicator.why }}</p>
 
-        <!-- Lightweight Charts Canvas 折線圖 -->
+        <!-- TradingView 風格上下雙圖（各自獨立 Y 軸刻度，時間軸同步） -->
         <div class="chart-box">
           <div ref="chartContainer" class="chart-canvas" />
+          <div v-if="peerIndicator" class="subchart-wrap">
+            <div class="mono subchart-label">副指標（獨立刻度）：{{ peerIndicator.name }}</div>
+            <div ref="subChartContainer" class="chart-canvas" />
+          </div>
           <div class="mono chart-readout">
-            <span>實線：{{ selectedIndicator.name }}（虛線為同組副指標對照）</span>
+            <span>主圖：{{ selectedIndicator.name }}（{{ selectedIndicator.unit }}）</span>
             <span>
               最新：<strong>{{ selectedIndicator.value }} {{ selectedIndicator.unit }}</strong>
             </span>
@@ -776,6 +807,18 @@ const subPageLink = computed(() => {
   border-radius: 12px;
   padding: 12px;
   background: #fff;
+}
+
+.subchart-wrap {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.subchart-label {
+  font-size: 12px;
+  color: var(--blue);
+  margin-bottom: 6px;
 }
 
 .chart-readout {
