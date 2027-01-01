@@ -8,13 +8,12 @@ CHART = re.compile(r"font-size=\"(?!14\")[^\"]*\"|font-weight=\"(?!400\"|500\")[
 
 def files():
     pats = ["*.html", "*.css", "*.js", "*/*.html", "*/*.js"]
-    # Vue 版目前沒上線；首頁一旦引用打包檔，就改查它的原始碼
-    if "assets/app-" in open(os.path.join(ROOT, "index.html"), encoding="utf-8").read():
-        pats += ["src/*.vue", "src/*.css", "src/*.ts"]
+    # Vue 版（app/）由 src/ 打包而成，查原始碼；打包出來的 app/app.* 不重查
+    pats += ["src/**/*.vue", "src/**/*.css", "src/**/*.ts"]
     for pat in pats:
-        for f in glob.glob(os.path.join(ROOT, pat)):
+        for f in glob.glob(os.path.join(ROOT, pat), recursive=True):
             rel = os.path.relpath(f, ROOT).replace("\\", "/")
-            if rel != "type.css" and not rel.startswith(("_", "vendor/", "data/", "assets/", "dist/")):
+            if rel not in ("type.css", "src/styles/type.css", "app/app.js", "app/app.css") and not rel.startswith(("_", "vendor/", "data/", "assets/", "dist/")):
                 yield rel, f
 
 

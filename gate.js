@@ -2,8 +2,11 @@
   'use strict';
   const K = 'slid';
   const root = new URL('.', document.currentScript.src).href;
+  const home = document.currentScript.dataset.home || `${root}index.html`;
   try { if (localStorage.getItem(K) === '1') return; } catch { /* 不能儲存時改記在這個分頁 */ }
   if (window.name === K) return;
+  // Vue 版只有一個 HTML：總覽原本就不擋，切到其他分頁時由 App.vue 重新載入再進到這裡
+  if ('route' in document.currentScript.dataset && /^(#\/?(overview(\/.*)?)?)?$/.test(location.hash)) { window.__locked = true; return; }
 
   document.write('<body><plaintext hidden>');   // 後面的內容不再解析，頁面程式不會執行
   const css = document.createElement('style');
@@ -43,7 +46,7 @@
   document.head.append(css);
   const box = document.createElement('div');
   box.className = 'gt';
-  box.innerHTML = `<a href="${root}index.html" aria-label="總覽"><svg viewBox="0 0 26 26" width="44" height="44" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="none" stroke="#0f1114" stroke-width="1.2"/><path d="M3.5 18.5c2 0 2.6-3.2 4-3.2s1.7 2.2 3 2.2 2-10.5 4.8-10.5 3.2 11.5 7.2 11.5" fill="none" stroke="#e30613" stroke-width="1.6" stroke-linecap="round"/></svg></a>
+  box.innerHTML = `<a href="${home}" aria-label="總覽"><svg viewBox="0 0 26 26" width="44" height="44" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="none" stroke="#0f1114" stroke-width="1.2"/><path d="M3.5 18.5c2 0 2.6-3.2 4-3.2s1.7 2.2 3 2.2 2-10.5 4.8-10.5 3.2 11.5 7.2 11.5" fill="none" stroke="#e30613" stroke-width="1.6" stroke-linecap="round"/></svg></a>
     <div class="sl"><div class="fl"><svg viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="gtg"><stop offset="0" stop-color="#e30613" stop-opacity=".15"/><stop offset=".5" stop-color="#ff3b45"/></linearGradient></defs><path d="M18 42L34 38 46 43 60 33 72 37 88 24 98 31 112 27 126 41 138 35 152 45 168 30 180 34 194 20 206 28 222 23 236 36 250 29 266 18 280 25 302 16" fill="none" stroke="url(#gtg)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></div>
       <svg class="ch" viewBox="0 0 44 16" width="44" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2l6 6-6 6"/><path d="M19 2l6 6-6 6"/><path d="M35 2l6 6-6 6"/></svg>
       <div class="kn" role="slider" tabindex="0" aria-label="→" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path class="ar" d="M4 10h12M11 5l5 5-5 5"/><path class="ok" d="M4.5 10.5l3.8 3.8 7.2-8"/></svg></i></div></div>`;

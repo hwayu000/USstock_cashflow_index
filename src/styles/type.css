@@ -1,0 +1,18 @@
+/* 全站字級規範：所有頁面的字級與字重只能取用這裡的變數，頁面與程式不寫死數字（scripts/typecheck.py 會擋）。
+   尺寸六級：註記、內文、卡片標題、區塊標題與重點數字、總覽數字、主視覺（每頁一個）。
+   字重三級：內文 400、標題與重點數字 500、主視覺 700。層次靠尺寸與墨色，不靠加粗。 */
+:root{
+  --t-note:15px;
+  --t-body:17px;
+  --t-title:20px;
+  --t-num:28px;
+  --t-kpi:40px;
+  --t-hero:64px;
+  --w-text:400;
+  --w-mid:500;
+  --w-hero:700;
+}
+@media(max-width:700px){:root{--t-num:24px;--t-kpi:36px;--t-hero:48px}}
+h1,h2,h3,h4,h5,b,strong{font-weight:var(--w-mid)}
+th{font-weight:var(--w-text)}
+small{font-size:var(--t-note);font-weight:var(--w-text)}
